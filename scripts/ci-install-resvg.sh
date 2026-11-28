@@ -10,7 +10,12 @@ url="https://github.com/linebender/resvg/releases/download/v${RESVG_VERSION}/res
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-curl -fsSL --retry 3 --retry-all-errors -o "$tmp/resvg.tar.gz" "$url"
+# GitHub release downloads fail in bursts (a run on 2026-11-08 got four
+# 504s within 8 s): spread the attempts over a few minutes instead of
+# curl's default seconds-long backoff.
+curl -fsSL --connect-timeout 20 --max-time 120 \
+  --retry 8 --retry-delay 15 --retry-max-time 240 --retry-all-errors \
+  -o "$tmp/resvg.tar.gz" "$url"
 echo "${RESVG_SHA256}  $tmp/resvg.tar.gz" | sha256sum -c -
 tar -xzf "$tmp/resvg.tar.gz" -C "$tmp"
 install -m755 "$tmp/resvg" "${1:-/usr/local/bin}/resvg"
