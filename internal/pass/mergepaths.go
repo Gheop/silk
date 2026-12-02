@@ -36,6 +36,9 @@ func MergePaths(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
 		m.mergeChildren(n)
 		return true
 	})
+	// The merged data was born after PrewarmPaths: optimize it on all
+	// cores now, or OptimizePaths would do it one path at a time.
+	cache.optimizeAll(m.joined)
 }
 
 type merger struct {
@@ -44,6 +47,7 @@ type merger struct {
 	docSafe bool
 	cache   *PathCache
 	sheet   *mergeSheet // nil without a stylesheet
+	joined  []pathCacheKey
 }
 
 func (m *merger) mergeChildren(parent *dom.Node) {
@@ -65,7 +69,8 @@ func (m *merger) mergeChildren(parent *dom.Node) {
 				break
 			}
 			if parts == nil {
-				da, _ := a.AttrValue("d")
+				first := &union.pieces[0]
+				da := m.joinable(first.d, first.mode)
 				parts = []string{da}
 			}
 			parts = append(parts, dbNorm)
@@ -73,7 +78,9 @@ func (m *merger) mergeChildren(parent *dom.Node) {
 			parent.RemoveChild(b)
 		}
 		if parts != nil {
-			a.SetAttr("d", strings.Join(parts, ""))
+			joined := strings.Join(parts, "")
+			a.SetAttr("d", joined)
+			m.joined = append(m.joined, pathCacheKey{joined, acc.pieces[0].mode})
 		}
 		i++
 	}
@@ -118,9 +125,12 @@ func (m *merger) canMerge(a, b *dom.Node, acc *mergeAcc) (bool, *mergeAcc, strin
 	if !m.apart(acc, &pb, inflate) {
 		return false, nil, ""
 	}
-	// Normalization re-parses b's data: it runs last, only for merges that
-	// will actually happen, as failed attempts vastly outnumber merges.
-	dbNorm, okN := normalizeForJoin(db)
+	// The pieces are joined as the path pass wrote them: the merged path,
+	// often thousands of pieces long and optimized on one goroutine, then
+	// starts next to its fixed point. Normalization re-parses b's data: it
+	// runs last, only for merges that will actually happen, as failed
+	// attempts vastly outnumber merges.
+	dbNorm, okN := normalizeForJoin(m.joinable(db, modeB))
 	if !okN {
 		return false, nil, ""
 	}
@@ -204,6 +214,17 @@ func (m *merger) apart(acc *mergeAcc, b *mergePiece, inflate float64) bool {
 		}
 	}
 	return true
+}
+
+// joinable returns the text a piece joins a merged path with: the path
+// pass's output, or the input under exact coordinates, where the output's
+// relative values would add up to float noise once rebased.
+func (m *merger) joinable(d string, mode pathMode) string {
+	if mode.prec < 0 {
+		return d
+	}
+	out, _ := m.cache.optimize(d, mode)
+	return out
 }
 
 // hullClearance is the gap, in grid units per side, that shapes must keep
