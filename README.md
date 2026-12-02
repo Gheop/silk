@@ -267,8 +267,11 @@ the 1.5 MiB single-path scans in ~70 ms, the 5.3 MiB corpus outlier in
 it per image.
 
 To reproduce, run `scripts/bench.sh CORPUS_DIR` — it builds the CLI,
-runs silk and `npx svgo` on every `.svg` under `CORPUS_DIR`, and prints
-per-file sizes, timings, totals, and medians.
+runs silk and svgo on every `.svg` under `CORPUS_DIR`, and prints
+per-file sizes, timings, totals, and medians. svgo is taken from `$SVGO`,
+else from `PATH`, else run through `npx`; `npx` adds about a second per
+file, so give it a local binary for the timings
+(`SVGO=/path/to/svgo scripts/bench.sh CORPUS_DIR`).
 
 ## Development and tests
 
@@ -614,4 +617,5 @@ MIT — see [LICENSE](LICENSE).
 
 | Version | Date       | Changes                                                       |
 |---------|------------|---------------------------------------------------------------|
+| 1.0.1   | 2026-12-02 | Document how the bench script picks its svgo binary           |
 | 1.0.0   | 2026-12-02 | Start the README changelog, re-measure the svgo speed figures |

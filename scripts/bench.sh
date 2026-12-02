@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # Compares silk against svgo on the benchmark corpus: output size and
-# wall-clock time per file. Requires npx (svgo) and the corpus checkout.
+# wall-clock time per file. Requires svgo (a local binary, or npx) and the
+# corpus checkout.
 #
 # Usage: scripts/bench.sh [corpus-dir]
+#
+# svgo is taken from $SVGO if set, else from PATH, else run through npx.
+# npx resolves the package on every call, which adds about a second per
+# file and inflates svgo's timings; prefer a local binary.
 set -u
 export LC_ALL=C
 
@@ -15,6 +20,15 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 go build -o "$tmp/silk" ./cmd/silk || exit 1
+
+if [ -n "${SVGO:-}" ]; then
+  svgo_cmd=("$SVGO")
+elif command -v svgo >/dev/null 2>&1; then
+  svgo_cmd=(svgo)
+else
+  svgo_cmd=(npx svgo)
+fi
+echo "svgo: ${svgo_cmd[*]} ($("${svgo_cmd[@]}" --version 2>/dev/null || echo 'version unknown'))" >&2
 
 printf '%-55s %9s %9s %7s %9s %7s %8s %8s\n' \
   FILE INPUT SILK SILK% SVGO SVGO% SILK_MS SVGO_MS
@@ -37,7 +51,7 @@ while IFS= read -r f; do
 
   rm -f "$tmp/out_svgo.svg"
   t0=$(date +%s%N)
-  npx svgo --quiet -i "$f" -o "$tmp/out_svgo.svg" 2>/dev/null
+  "${svgo_cmd[@]}" --quiet -i "$f" -o "$tmp/out_svgo.svg" 2>/dev/null
   t1=$(date +%s%N)
   svgo_ms=$(( (t1 - t0) / 1000000 ))
   # A failed svgo run keeps the input size: no output means no reduction.
