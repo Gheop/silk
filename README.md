@@ -226,12 +226,14 @@ entity limits), one loses its entire background (a dark textured infographic
 comes back white, 73 % of pixels wrong), and seven exceed the pixel
 tolerance, mostly dashed and hairline line art.
 
-Speed, same machine, single run: silk optimizes the 90-file `formats`
-subset in about 2.6 s in-process (Go API) against about 28 s for svgo
-(Node API, startup excluded). CLI to CLI, one process per file, it is
-4.1 s against 59 s; Node's ~300 ms startup dominates on small icons
-(5 ms against 313 ms for a 6 KiB file). svgo runs single-pass by default,
-silk multipass, so the gap is measured against silk doing more work.
+Speed, same machine (silk v0.7.2, svgo 4.1.0 on Node 26): silk optimizes
+the 90-file `formats` subset in about 1.7 s in-process (Go API) against
+about 23.5 s for svgo (Node API, startup excluded), about 14× faster. CLI
+to CLI, one process per file, it is 2.2 s against 77 s (svgo's own binary;
+through `npx` every call costs more); Node's startup dominates on small
+files (2 ms against 266 ms for a 6 KiB file). svgo runs single-pass by
+default, silk multipass, so the gap is measured against silk doing more
+work.
 
 ### Where the remaining median gap comes from
 
@@ -258,10 +260,11 @@ rejects deliberately, plus one honest remainder:
   conservative because that margin is exactly where svgo's twelve
   tolerance failures live (dash phase drift, flattened hairlines).
 
-Speed, in-process: small icons in ~50 µs, the 1.5 MiB single-path scans in
-~85 ms, the 5.3 MiB corpus outlier in ~400 ms. The `svgo` subprocess needs
-0.7-16 s per file on the same machine including Node startup — 10-180×
-slower for a service invoking it per image.
+Speed per file, CLI including process startup: the 6 KiB file in ~2 ms,
+the 1.5 MiB single-path scans in ~70 ms, the 5.3 MiB corpus outlier in
+~240 ms (in-process, a small icon takes ~18 µs). The `svgo` CLI needs
+0.27-1.8 s for the same three files — 7-120× slower for a service invoking
+it per image.
 
 To reproduce, run `scripts/bench.sh CORPUS_DIR` — it builds the CLI,
 runs silk and `npx svgo` on every `.svg` under `CORPUS_DIR`, and prints
@@ -344,6 +347,21 @@ SILK_CORPUS=/path/to/your/svgs go test ./...
 MIT — see [LICENSE](LICENSE).
 
 ## Changelog
+
+### v0.7.2 — Half the memory, faster on small files, byte-identical output (2026-12-02)
+
+- Performance only, output byte-identical on the reference corpus and on
+  the 17,001-file stress corpus.
+- Memory allocated per pass over the 100-file corpus halved (2.50 →
+  1.17 GB): the path number arenas grow with the path instead of jumping
+  to 32 KiB blocks, line merging and arc conversion no longer copy paths
+  they leave unchanged, and start-tag attributes are collected once.
+- Presentation attributes: each element walks its own attributes instead
+  of every known property.
+- Wall time: −24 % on a small icon, −20 % on many-path files, −11 % on the
+  100-file corpus; large single paths unchanged.
+- The CI allocation budget is tightened to the new figures.
+- README: speed comparison against svgo re-measured.
 
 ### v0.7.1 — Faster path emission, byte-identical output (2026-09-25)
 
@@ -591,3 +609,9 @@ MIT — see [LICENSE](LICENSE).
 - Pixel-fidelity test harness (resvg) and 50-file corpus gate.
 - Guarantees: deterministic, idempotent, total; unparseable input reports an
   error instead of risking the document.
+
+## README changelog
+
+| Version | Date       | Changes                                                       |
+|---------|------------|---------------------------------------------------------------|
+| 1.0.0   | 2026-12-02 | Start the README changelog, re-measure the svgo speed figures |
