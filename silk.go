@@ -101,6 +101,7 @@ func optimizeOnce(svg []byte, opts Options, cache *pass.PathCache) ([]byte, erro
 	}
 	refs := pass.Analyze(doc)
 	prec := pathPrecision(opts, doc)
+	pass.PruneStyles(doc, refs)
 	pass.Cleanup(doc, refs)
 	if opts.RemoveGeneratedIDs {
 		pass.RemoveGeneratedIDs(doc, refs)
