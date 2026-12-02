@@ -17,7 +17,11 @@ diagrams and icons), silk v0.7.2, one machine:
 
 - **Size.** Output is 64.7 % of the input in total, 60 % per-file median.
 - **Fidelity.** All 100 files pass the pixel gate described in
-  [Development and tests](#development-and-tests).
+  [Development and tests](#development-and-tests). svgo 4.1.0 fails 9 of
+  them at the same gate. Three are clear failures: one file it refuses to
+  parse, and two renders that Chrome rejects too, an infographic that loses
+  its background (73 % of pixels wrong) and a drawing with strongly wrong
+  pixels. The other six exceed the gate's anti-aliasing budget.
 - **Speed in-process.** 90 files in 1.7 s through the Go API. svgo 4.1.0
   needs 23.5 s through its Node API, startup excluded: about 14× slower.
 - **Speed per process.** One CLI call per file: 4.5 s for all 100 files,
@@ -550,6 +554,7 @@ MIT, see [LICENSE](LICENSE).
 
 | Version | Date       | Changes                                                                         |
 |---------|------------|---------------------------------------------------------------------------------|
+| 2.0.1   | 2026-12-02 | Restore svgo's fidelity failures, re-measured with svgo 4.1.0                   |
 | 2.0.0   | 2026-12-02 | Restructure around size, speed and fidelity, re-measure figures, drop em dashes |
 | 1.0.1   | 2026-12-02 | Document how the bench script picks its svgo binary                             |
 | 1.0.0   | 2026-12-02 | Start the README changelog, re-measure the svgo speed figures                   |
