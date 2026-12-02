@@ -549,12 +549,3 @@ MIT, see [LICENSE](LICENSE).
 - Pixel-fidelity test harness (resvg) and 50-file corpus gate.
 - Guarantees: deterministic, idempotent, total; unparseable input reports an
   error instead of risking the document.
-
-## README changelog
-
-| Version | Date       | Changes                                                                         |
-|---------|------------|---------------------------------------------------------------------------------|
-| 2.0.1   | 2026-12-02 | Restore svgo's fidelity failures, re-measured with svgo 4.1.0                   |
-| 2.0.0   | 2026-12-02 | Restructure around size, speed and fidelity, re-measure figures, drop em dashes |
-| 1.0.1   | 2026-12-02 | Document how the bench script picks its svgo binary                             |
-| 1.0.0   | 2026-12-02 | Start the README changelog, re-measure the svgo speed figures                   |
