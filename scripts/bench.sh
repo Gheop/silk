@@ -9,6 +9,9 @@
 # npx resolves the package on every call, which adds about a second per
 # file and inflates svgo's timings; prefer a local binary.
 #
+# SILK_FLAGS passes extra flags to silk, e.g. SILK_FLAGS="-loose-rounding
+# -remove-editor-only" for the optional passes.
+#
 # With SILK_CHART=DIR, the script also redraws the README speed chart into
 # DIR (speed-light.svg, speed-dark.svg): scripts/speedchart times five
 # corpus files with hyperfine and prints the image's alt text.
@@ -24,6 +27,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 go build -o "$tmp/silk" ./cmd/silk || exit 1
+read -r -a silk_flags <<< "${SILK_FLAGS:-}"
 
 if [ -n "${SILK_CHART:-}" ] && ! command -v hyperfine >/dev/null 2>&1; then
   echo "SILK_CHART needs hyperfine on PATH" >&2
@@ -50,7 +54,7 @@ while IFS= read -r f; do
   in_size=$(stat -c%s "$f")
 
   t0=$(date +%s%N)
-  if ! "$tmp/silk" "$f" > "$tmp/out_silk.svg"; then
+  if ! "$tmp/silk" "${silk_flags[@]}" "$f" > "$tmp/out_silk.svg"; then
     echo "silk failed on $base" >&2
     continue
   fi
