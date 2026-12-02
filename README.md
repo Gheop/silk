@@ -13,9 +13,9 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk on master after v0.8.0, one machine:
+diagrams and icons), silk v0.9.0, one machine:
 
-- **Size.** Output is 63.4 % of the input in total, 57.8 % per-file median.
+- **Size.** Output is 63.4 % of the input in total, 57.95 % per-file median.
   svgo 4.1.0 reaches 65.6 % and 57 %.
 - **Fidelity.** All 100 files pass the pixel gate described in
   [Development and tests](#development-and-tests). svgo 4.1.0 fails 9 of
@@ -34,7 +34,7 @@ diagrams and icons), silk on master after v0.8.0, one machine:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
-  <img alt="Time per file, CLI including process startup, median of 15 runs. 2 KiB file: silk 2.2 ms, svgo 227 ms; 6 KiB file: silk 2.5 ms, svgo 241 ms; 192 KiB file: silk 16.3 ms, svgo 393 ms; 1.6 MiB file: silk 67.4 ms, svgo 567 ms; 5.3 MiB file: silk 223 ms, svgo 1,602 ms." src="docs/speed-light.svg" width="720">
+  <img alt="Time per file, CLI including process startup, median of 15 runs. 2 KiB file: silk 2.4 ms, svgo 262 ms; 6 KiB file: silk 2.4 ms, svgo 280 ms; 192 KiB file: silk 15.9 ms, svgo 459 ms; 1.6 MiB file: silk 76.6 ms, svgo 701 ms; 5.3 MiB file: silk 309 ms, svgo 1,922 ms." src="docs/speed-light.svg" width="720">
 </picture>
 
 ## Quick start
@@ -168,10 +168,10 @@ The library and the CLI read no environment variables.
 
 - **Path data.** Shortest number forms and separators, absolute or
   relative per command, shorthands (`H`, `V`, `S`, `T`, implicit repeats).
-  Flat curves become lines, collinear lines fold, cubics on a common circle
-  become arcs, elevated quadratics become `Q`/`T`. A plain `translate` on a
-  path moves into its coordinates. Rounding tracks its error against the
-  emitted point, so it never drifts.
+  Flat curves become lines, collinear lines fold, elevated quadratics
+  become `Q`/`T`. A plain `translate` on a path moves into its
+  coordinates. Rounding tracks its error against the emitted point, so it
+  never drifts.
 - **Shapes.** `line`, sharp `rect`, `polyline` and `polygon` become paths
   when no stylesheet or script can target them by type. Adjacent identical
   shapes then merge.
@@ -200,8 +200,9 @@ animation.
 - **Visually lossless.** The result renders like the input within the
   precision tolerance. Spots where rounding is amplified (tiny segments
   under stroke joins, near-degenerate arcs, almost-closed subpaths, markers,
-  dashes) automatically keep more precision. Under filters, segment removal
-  stays off.
+  dashes) automatically keep more precision. The point that closes a
+  stroked subpath lands on its start also in float32, as Chrome sums it.
+  Under filters, segment removal stays off.
 - **Deterministic.** The same `(svg, opts)` always gives the same bytes.
 - **Idempotent.** `Optimize(Optimize(x)) == Optimize(x)`, byte for byte. If
   the pipeline finds no fixed point, it returns the input unchanged.
@@ -247,15 +248,15 @@ the smallest output is in bold). The "silk + options" column adds
 | SFI.svg ¹ | 2.3 MiB | 56.4 % | 55.1 % | **52.9 %** |
 | Coloriage-TDF-Citadelle.svg | 514 KiB | 32.9 % | **32.4 %** | 47.3 % |
 | Ruler_illustration.svg | 52 KiB | **37.2 %** | **37.2 %** | 37.7 % |
-| CrystalTreeofLife_SVG.svg | 593 KiB | 11.8 % | 11.6 % | **11.0 %** |
-| Jade_dragon.svg | 211 KiB | 39.8 % | 39.5 % | **33.6 %** |
+| CrystalTreeofLife_SVG.svg | 593 KiB | 11.8 % | 11.7 % | **11.0 %** |
+| Jade_dragon.svg | 211 KiB | 39.9 % | 39.6 % | **33.6 %** |
 | Feedback_Punkteabfrage.svg | 611 KiB | 27.7 % | 27.7 % | **27.1 %** |
 | Lo-Fi_House_Vinyl_Cover.svg | 2.1 MiB | 34.2 % | 34.2 % | 34.2 % |
-| Le_Fritkot_BW.svg | 304 KiB | 64.4 % | 64.1 % | **53.6 %** |
-| Fuehrung.svg | 333 KiB | **55.0 %** | **55.0 %** | fails to parse |
+| Le_Fritkot_BW.svg | 304 KiB | 63.7 % | 63.3 % | **53.6 %** |
+| Fuehrung.svg | 333 KiB | **55.1 %** | **55.1 %** | fails to parse |
 | **Whole corpus (100 files)** | 42.3 MiB | 63.4 % | **63.1 %** | 65.6 % |
-| **Per-file median** | | 57.8 % | 57.15 % | **57 %** |
-| **Files smaller than svgo's output** | | 37 | 40 | |
+| **Per-file median** | | 57.95 % | 57.2 % | **57 %** |
+| **Files smaller than svgo's output** | | 36 | 39 | |
 | **Pixel-gate failures** | | 0 | 0 | 9 |
 
 ¹ svgo's output for `SFI.svg` exceeds the anti-aliasing budget of the pixel
@@ -271,7 +272,9 @@ from choices silk makes on purpose:
 
 - Tiny segments of stroked paths keep 4 or 5 decimals, because a stroke
   join turns their rounding error into a visible spike.
-- Arcs and quadratics replace curves only on unstroked shapes.
+- Quadratics replace cubics only on unstroked shapes, and no curve
+  becomes an arc: Chrome draws arcs a quarter pixel less precisely than
+  cubics, for 0.02 % of bytes.
 - silk keeps ids that svgo renames or deletes (this breaks
   `sprite.svg#icon` and other external references), and keeps content it
   does not recognize.
@@ -350,6 +353,36 @@ hosts millions of freely licensed SVGs; download a mixed sample and point
 MIT, see [LICENSE](LICENSE).
 
 ## Changelog
+
+### v0.9.0: Dead CSS rules go, two opt-in size options, closing points safe in Chrome (2026-12-02)
+
+- Style rules go when every selector needs a class or an id that no
+  element carries; a `<style>` left empty goes too, which lets the other
+  passes run on the document. Scripts and animations turn this off. An SVG
+  pasted inline into an HTML page could have relied on such a rule.
+- New option `LooseRounding` (`-loose-rounding`), off by default: a
+  coordinate may drop its last decimal within 0.9 unit of it, like svgo,
+  for about twice the geometric error.
+- New option `RemoveEditorOnly` (`-remove-editor-only`), off by default:
+  Inkscape flowed text (`flowRoot`) and mesh gradients go. No browser
+  draws them; Inkscape loses them on reopening.
+- The controls of a curve that closes a subpath keep the path's own
+  precision instead of 12 decimals.
+- Fixed: Chrome sums relative path data in float32, so a subpath that
+  closes exactly could stop an ulp off its start, and the stray closing
+  segment drew a spike on thick strokes. The closing command now takes a
+  form whose float32 end is the start, and a closing gap float32 cannot
+  hold counts as closed.
+- Removed: cubics on a common circle no longer become arcs. Chrome draws
+  arcs as conics cut into quadratics within a quarter pixel, which moved
+  edges visibly on an Olympic-rings logo; the conversion saved 0.02 % of
+  bytes.
+- `scripts/bench.sh` passes `SILK_FLAGS` to silk.
+- 100-file corpus: 63.4 % of input in total (unchanged), per-file median
+  57.95 %; with both options 63.1 % and 57.2 % (svgo: 65.6 % and 57 %).
+  Stress corpus: output −0.1 % over 17,008 files against v0.8.0, four
+  fewer resvg failures and no new one. Closing commands that go absolute
+  cost about 0.1 % on maps and diagrams with many closed outlines.
 
 ### v0.8.0: Generated ids go, translates fold into paths, median within a point of svgo (2026-12-02)
 
