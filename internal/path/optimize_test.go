@@ -1,7 +1,10 @@
 package path
 
 import (
+	"bytes"
 	"math"
+	"math/rand/v2"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -413,5 +416,193 @@ func TestArcCandidateBoundDoesNotOvercount(t *testing.T) {
 	got := opt(t, "M.5 0A5 5 30 1 1 10 10", Options{Precision: 3})
 	if want := "M.5 0A5 5 30 1110 10"; got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// absoluteLines rewrites every line segment as the absolute L that
+// mergeCollinear's fold loop emits for it, without folding anything.
+func absoluteLines(cs []Cmd) []Cmd {
+	out := make([]Cmd, 0, len(cs))
+	var cx, cy, spX, spY float64
+	for _, c := range cs {
+		rel := c.Op >= 'a'
+		var ox, oy float64
+		if rel {
+			ox, oy = cx, cy
+		}
+		switch c.Op | 0x20 {
+		case 'l':
+			cx, cy = ox+c.Args[0], oy+c.Args[1]
+		case 'h':
+			cx = ox + c.Args[0]
+		case 'v':
+			cy = oy + c.Args[0]
+		case 'm':
+			cx, cy = ox+c.Args[0], oy+c.Args[1]
+			spX, spY = cx, cy
+			out = append(out, c)
+			continue
+		case 'z':
+			cx, cy = spX, spY
+			out = append(out, c)
+			continue
+		default:
+			n := len(c.Args)
+			cx, cy = ox+c.Args[n-2], oy+c.Args[n-1]
+			out = append(out, c)
+			continue
+		}
+		out = append(out, Cmd{Op: 'L', Args: []float64{cx, cy}})
+	}
+	return out
+}
+
+// eagerMergeCollinear is mergeCollinear as it was before it learned to hand
+// unfolded input through: every line comes out as an absolute L.
+func eagerMergeCollinear(cs []Cmd, tol float64) []Cmd {
+	out := make([]Cmd, 0, len(cs))
+	var cx, cy float64
+	var spX, spY float64 // subpath start, for closepath
+	var run lineRun
+	inRun := false
+
+	var arena []float64 // shared backing for emitted Args: block allocations
+	arenaBlock := 8     // most paths flush a handful of runs; big ones double up
+	flush := func(endX, endY float64) {
+		if len(arena) < 2 {
+			arena = make([]float64, arenaBlock)
+			arenaBlock = min(arenaBlock*4, 4096)
+		}
+		args := arena[:2:2]
+		arena = arena[2:]
+		args[0], args[1] = endX, endY
+		out = append(out, Cmd{Op: 'L', Args: args})
+	}
+	endRun := func() {
+		if inRun {
+			flush(cx, cy)
+			inRun = false
+		}
+	}
+
+	for _, c := range cs {
+		rel := c.Op >= 'a'
+		var nx, ny float64
+		isLine := false
+		switch c.Op | 0x20 {
+		case 'l':
+			isLine = true
+			nx, ny = c.Args[0], c.Args[1]
+			if rel {
+				nx, ny = cx+nx, cy+ny
+			}
+		case 'h':
+			isLine = true
+			nx, ny = c.Args[0], cy
+			if rel {
+				nx = cx + c.Args[0]
+			}
+		case 'v':
+			isLine = true
+			nx, ny = cx, c.Args[0]
+			if rel {
+				ny = cy + c.Args[0]
+			}
+		}
+		if !isLine {
+			endRun()
+			out = append(out, c)
+			// Track the current point across non-line commands.
+			switch c.Op | 0x20 {
+			case 'm':
+				if rel {
+					cx, cy = cx+c.Args[0], cy+c.Args[1]
+				} else {
+					cx, cy = c.Args[0], c.Args[1]
+				}
+				spX, spY = cx, cy
+			case 'z':
+				cx, cy = spX, spY
+			case 'c', 's', 'q', 't', 'a':
+				n := len(c.Args)
+				x, y := c.Args[n-2], c.Args[n-1]
+				if rel {
+					x, y = cx+x, cy+y
+				}
+				cx, cy = x, y
+			}
+			continue
+		}
+		if inRun && run.extend(cx, cy, nx, ny, tol) {
+			cx, cy = nx, ny
+			continue
+		}
+		endRun()
+		run.start(cx, cy)
+		inRun = true
+		cx, cy = nx, ny
+	}
+	endRun()
+	return out
+}
+
+// mergeCollinear hands lines it does not fold through untouched instead of
+// rewriting them as absolute L; the optimizer must not tell the difference,
+// with or without folds elsewhere in the path.
+func TestUnfoldedLinesMatchAbsoluteRewrite(t *testing.T) {
+	rng := rand.New(rand.NewPCG(5, 23))
+	coord := func() float64 {
+		switch rng.IntN(3) {
+		case 0:
+			return float64(rng.IntN(2001)-1000) / 10
+		case 1:
+			return float64(rng.IntN(200001)-100000) / 1000
+		}
+		return (rng.Float64() - 0.5) * math.Pow(10, float64(rng.IntN(6)-2))
+	}
+	ops := []byte("lLhHvVcCsSqQtTaAzmM")
+	folds := 0
+	for range 20000 {
+		cs := []Cmd{{Op: 'M', Args: []float64{coord(), coord()}}}
+		for range 2 + rng.IntN(12) {
+			op := ops[rng.IntN(len(ops))]
+			if op == 'l' && rng.IntN(3) == 0 {
+				// Collinear pair, so that some paths fold.
+				dx, dy := coord(), coord()
+				k := float64(1 + rng.IntN(3))
+				cs = append(cs, Cmd{Op: 'l', Args: []float64{dx, dy}}, Cmd{Op: 'l', Args: []float64{k * dx, k * dy}})
+				continue
+			}
+			args := make([]float64, arity(op))
+			for i := range args {
+				args[i] = coord()
+			}
+			if op|0x20 == 'a' {
+				args[0], args[1] = math.Abs(args[0]), math.Abs(args[1])
+				args[3], args[4] = float64(rng.IntN(2)), float64(rng.IntN(2))
+			}
+			cs = append(cs, Cmd{Op: op, Args: args})
+		}
+		abs := absoluteLines(cs)
+		for _, prec := range []int{-1, 0, 1, 2, 3, 5} {
+			tol := tolAt(prec) / 2
+			merged := mergeCollinear(cs, tol)
+			if len(merged) != len(cs) {
+				folds++
+			}
+			if got, want := absoluteLines(merged), eagerMergeCollinear(cs, tol); !reflect.DeepEqual(got, want) {
+				t.Fatalf("prec %d: %v\n  merged: %v\n  eager:  %v", prec, cs, got, want)
+			}
+			for _, noops := range []bool{false, true} {
+				o := Options{Precision: prec, RemoveNoops: noops, MergeCollinear: true}
+				got, want := Optimize(cs, o), Optimize(abs, o)
+				if !bytes.Equal(got, want) {
+					t.Fatalf("prec %d noops %v: %v\n  as given:    %s\n  absolutized: %s", prec, noops, cs, got, want)
+				}
+			}
+		}
+	}
+	if folds < 1000 {
+		t.Fatalf("only %d paths folded: the mixed case is not exercised", folds)
 	}
 }

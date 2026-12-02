@@ -321,16 +321,24 @@ func withinChordTube(px, py, ax, ay, bx, by, tol float64) bool {
 // lie inside the tolerance tube of the run's chord, walking forward
 // monotonically. Geometry, stroke trace, and dash lengths are preserved;
 // only the intermediate vertices disappear.
+//
+// Until the first fold, the input is returned as is: an untouched line and
+// the absolute L the fold loop would rewrite it to denote the same point, and
+// later rounds of the fixed point rarely fold anything.
 func mergeCollinear(cs []Cmd, tol float64) []Cmd {
-	out := make([]Cmd, 0, len(cs))
+	var out []Cmd // nil until the first fold
 	var cx, cy float64
 	var spX, spY float64 // subpath start, for closepath
 	var run lineRun
 	inRun := false
+	runStart := 0 // index in cs of the run's first segment
 
 	var arena []float64 // shared backing for emitted Args: block allocations
 	arenaBlock := 8     // most paths flush a handful of runs; big ones double up
 	flush := func(endX, endY float64) {
+		if out == nil {
+			return
+		}
 		if len(arena) < 2 {
 			arena = make([]float64, arenaBlock)
 			arenaBlock = min(arenaBlock*4, 4096)
@@ -347,7 +355,7 @@ func mergeCollinear(cs []Cmd, tol float64) []Cmd {
 		}
 	}
 
-	for _, c := range cs {
+	for i, c := range cs {
 		rel := c.Op >= 'a'
 		var nx, ny float64
 		isLine := false
@@ -373,7 +381,9 @@ func mergeCollinear(cs []Cmd, tol float64) []Cmd {
 		}
 		if !isLine {
 			endRun()
-			out = append(out, c)
+			if out != nil {
+				out = append(out, c)
+			}
 			// Track the current point across non-line commands.
 			switch c.Op | 0x20 {
 			case 'm':
@@ -396,15 +406,23 @@ func mergeCollinear(cs []Cmd, tol float64) []Cmd {
 			continue
 		}
 		if inRun && run.extend(cx, cy, nx, ny, tol) {
+			if out == nil {
+				out = make([]Cmd, 0, len(cs))
+				out = append(out, cs[:runStart]...)
+			}
 			cx, cy = nx, ny
 			continue
 		}
 		endRun()
 		run.start(cx, cy)
 		inRun = true
+		runStart = i
 		cx, cy = nx, ny
 	}
 	endRun()
+	if out == nil {
+		return cs
+	}
 	return out
 }
 
