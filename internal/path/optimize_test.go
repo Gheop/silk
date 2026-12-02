@@ -606,3 +606,42 @@ func TestUnfoldedLinesMatchAbsoluteRewrite(t *testing.T) {
 		t.Fatalf("only %d paths folded: the mixed case is not exercised", folds)
 	}
 }
+
+func TestClosingCurveKeepsItsOwnPrecision(t *testing.T) {
+	// A stroked subpath whose last curve returns exactly to its start must
+	// land on the emitted start, but only that endpoint needs the start's
+	// grid: the controls round like any other curve's.
+	d := "m 38.561322,2.5534271 13.692617,0 c -5.044786,21.9151969 -5.059929,43.6336909 0,65.1491619 l -13.692617,0 c -12.700588,-21.716497 -12.839617,-43.432829 0,-65.1491619 z"
+	out := opt(t, d, Options{Precision: 3})
+	if strings.Contains(out, "12.700") || strings.Contains(out, "21.716") {
+		t.Errorf("closing curve controls kept extra decimals: %s", out)
+	}
+	cs, err := Parse([]byte(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var x, y, sx, sy float64
+	for _, c := range cs {
+		switch c.Op {
+		case 'm':
+			x, y = x+c.Args[0], y+c.Args[1]
+			sx, sy = x, y
+		case 'M':
+			x, y = c.Args[0], c.Args[1]
+			sx, sy = x, y
+		case 'c':
+			x, y = x+c.Args[4], y+c.Args[5]
+		case 'h':
+			x += c.Args[0]
+		case 'H':
+			x = c.Args[0]
+		case 'v':
+			y += c.Args[0]
+		case 'l':
+			x, y = x+c.Args[0], y+c.Args[1]
+		}
+	}
+	if math.Abs(x-sx) > 1e-9 || math.Abs(y-sy) > 1e-9 {
+		t.Errorf("closing curve ends at (%v,%v), start is (%v,%v): %s", x, y, sx, sy, out)
+	}
+}

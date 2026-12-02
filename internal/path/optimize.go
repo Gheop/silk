@@ -267,6 +267,19 @@ func (st *state) dirPrec(vecs ...float64) int {
 	return localPrec(st.prec, vecs...)
 }
 
+// gridPrec returns the fewest decimals, from prec up to 12, that write every
+// value exactly up to float noise (12 when none does): the finest grid the
+// values sit on.
+func gridPrec(prec int, vals ...float64) int {
+	out := prec
+	for _, v := range vals {
+		for out < 12 && math.Abs(quantize(v, out)-v) > 1e-12*max(1, math.Abs(v)) {
+			out++
+		}
+	}
+	return out
+}
+
 // localPrec picks the precision for one command from its direction vectors,
 // given as flat (dx, dy) pairs: segment chords, control-polygon edges. A
 // short vector's direction — which stroke joins and curve tangents amplify
@@ -661,10 +674,15 @@ func (st *state) endpointFor(x, y float64) endpoint {
 		return endpoint{x: x, y: y, minPrec: nextMin}
 	}
 	gx, gy := st.sx-x, st.sy-y
-	if gx == 0 && gy == 0 {
-		// A perfectly closed subpath: land on the emitted start to twelve
-		// decimals, which is zero for every renderer (f32 internally).
-		return endpoint{x: st.esx, y: st.esy, minPrec: 12}
+	// Relative input returns to its start through a float sum: a residue at
+	// the scale of float noise is a closed subpath, not a closing vector
+	// whose direction would need twelve decimals.
+	if noise := 1e-12 * max(1, math.Abs(x), math.Abs(y)); math.Abs(gx) <= noise && math.Abs(gy) <= noise {
+		// A perfectly closed subpath: land exactly on the emitted start.
+		// Both ends already sit on a decimal grid, so the finer of their
+		// grids reproduces the start digit for digit; the controls of a
+		// closing curve then keep the command's own precision.
+		return endpoint{x: st.esx, y: st.esy, minPrec: max(nextMin, gridPrec(st.prec, st.esx, st.esy, st.ecx, st.ecy))}
 	}
 	if math.Abs(gx) <= 20*st.tol && math.Abs(gy) <= 20*st.tol {
 		return endpoint{x: st.esx - gx, y: st.esy - gy, minPrec: max(nextMin, localPrec(st.prec, gx, gy))}
