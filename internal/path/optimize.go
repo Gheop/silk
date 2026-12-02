@@ -237,7 +237,9 @@ func (st *state) num(v float64, prec int) (uint8, float64) {
 func (st *state) arenaArgs(n int) []float64 {
 	if len(st.argArena) < n {
 		st.argArena = make([]float64, max(st.arenaBlock, n))
-		st.arenaBlock = 4096
+		// Double rather than jump to 4096: a short path that outgrows its
+		// first block by one command would otherwise waste most of 32 KiB.
+		st.arenaBlock = min(2*len(st.argArena), 4096)
 	}
 	out := st.argArena[:n:n]
 	st.argArena = st.argArena[n:]
