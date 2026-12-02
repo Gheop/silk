@@ -73,6 +73,9 @@ func Parse(d []byte) ([]Cmd, error) {
 	out := make([]Cmd, 0, len(d)/10+4)
 	var arena []float64 // shared backing for Args: one allocation per block
 	// First block sized to the input so tiny paths do not pay for a big one.
+	// Every block is also capped by the bytes left (a number takes at least
+	// one), so a short path that outgrows its first block by a few args does
+	// not take a full 4096-float block.
 	arenaBlock := min(4096, len(d)/5+8)
 	var implicit byte
 	sawComma := false
@@ -97,7 +100,7 @@ func Parse(d []byte) ([]Cmd, error) {
 		}
 		n := arity(op)
 		if len(arena) < n {
-			arena = make([]float64, max(arenaBlock, n))
+			arena = make([]float64, max(min(arenaBlock, len(d)-s.pos), n))
 			arenaBlock = 4096
 		}
 		args := arena[:n:n]
