@@ -13,7 +13,7 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk v0.8.0, one machine:
+diagrams and icons), silk on master after v0.8.0, one machine:
 
 - **Size.** Output is 63.4 % of the input in total, 57.8 % per-file median.
   svgo 4.1.0 reaches 65.6 % and 57 %.
@@ -142,11 +142,14 @@ out, err := silk.Optimize(svgBytes, silk.Options{Precision: 3, Multipass: true})
 | `Multipass` | `bool` | at most 4 rounds | The pipeline reruns until its output stops changing, which makes the result idempotent. `Multipass` raises the bound to `MaxPasses`. |
 | `MaxPasses` | `int` | 8 when `Multipass` is set | Upper bound on rounds, capped at 64. |
 | `RemoveGeneratedIDs` | `bool` | off | Drops ids that an editor numbered (`path1234`, `g5678-3`, `XMLID_12_`) when nothing in the document references them. Named ids stay. Turn it off when another file or a page may link to such an id. |
+| `LooseRounding` | `bool` | off | Lets a coordinate drop its last decimal when the error stays under 0.9 unit of that decimal, like svgo's default rounding, instead of half a unit. About twice the geometric error for smaller path data. Arcs, tiny segments and closing points keep plain rounding. |
+| `RemoveEditorOnly` | `bool` | off | Deletes content that only an editor draws: Inkscape flowed text (`flowRoot`) and mesh gradients. Browsers, resvg and librsvg render none of it; a file reopened in Inkscape loses that text and those gradients. |
 
 `DefaultOptions()` returns
-`{Precision: 3, Multipass: true, RemoveGeneratedIDs: true}`. The zero
-value of `Options` is safe: exact numbers, every id kept, and at most 4
-rounds.
+`{Precision: 3, Multipass: true, RemoveGeneratedIDs: true}`: loose
+rounding (more geometric error) and editor-only removal (loses Inkscape
+content) stay off. The zero value of `Options`
+is safe: exact numbers, every id kept, and at most 4 rounds.
 
 ### CLI flags
 
@@ -156,6 +159,8 @@ rounds.
 | `-transform-precision N` | `0` | Decimal places for transform translations. `0` keeps exact values. |
 | `-single-pass` | off | Allows at most 4 rounds to reach a stable output instead of 8. |
 | `-keep-ids` | off | Keeps editor-generated ids (`path1234`, `g5678`) that nothing in the document references. |
+| `-loose-rounding` | off | Lets coordinates drop a decimal when the error stays under 0.9 unit of it, like svgo. |
+| `-remove-editor-only` | off | Deletes content only Inkscape draws (`flowRoot` text, mesh gradients). |
 
 The library and the CLI read no environment variables.
 
@@ -179,7 +184,9 @@ The library and the CLI read no environment variables.
 - **Styling.** Inline `style` becomes presentation attributes when no
   stylesheet can outrank them. Initial values drop, colors take their
   shortest form, numeric attributes round, and `<style>` sheets lose their
-  indentation.
+  indentation. A style rule goes when every selector needs a class or an
+  id that no element carries; an SVG pasted inline into an HTML page could
+  have relied on such a rule to style the page.
 - **Safety first.** Everything referenced by `url(#…)`, `href`, `aria-*` or
   stylesheet text is untouchable. A stylesheet or a script freezes the
   structural passes, because silk does not resolve selectors.
@@ -226,38 +233,50 @@ SILK_CHART=docs SVGO=/path/to/svgo scripts/bench.sh CORPUS_DIR
 ```
 
 svgo runs single-pass by default and silk multipass, so silk does more work
-in these timings.
+in these timings. `SILK_FLAGS` passes extra flags to silk, for example
+`SILK_FLAGS="-loose-rounding -remove-editor-only"`.
 
 Size per file, as percent of the input after optimization (lower is better;
-the smaller output is in bold):
+the smallest output is in bold). The "silk + options" column adds
+`-loose-rounding -remove-editor-only`:
 
-| File | Input | silk | svgo |
-|---|---:|---:|---:|
-| 2024-08-17…ReconstHisto-d.svg | 1.6 MiB | **31.2 %** | 43.4 % |
-| OSSMS-Vaivre.svg | 5.3 MiB | **36.0 %** | 50.6 % |
-| SFI.svg ¹ | 2.3 MiB | 56.4 % | **52.9 %** |
-| Coloriage-TDF-Citadelle.svg | 514 KiB | **32.9 %** | 47.3 % |
-| Ruler_illustration.svg | 52 KiB | **37.2 %** | 37.7 % |
-| CrystalTreeofLife_SVG.svg | 593 KiB | 11.8 % | **11.0 %** |
-| Jade_dragon.svg | 211 KiB | 39.9 % | **33.6 %** |
-| Feedback_Punkteabfrage.svg | 611 KiB | 27.8 % | **27.1 %** |
-| Lo-Fi_House_Vinyl_Cover.svg | 2.1 MiB | 34.2 % | 34.2 % |
-| Le_Fritkot_BW.svg | 304 KiB | 64.9 % | **53.6 %** |
-| Fuehrung.svg | 333 KiB | **55.0 %** | fails to parse |
-| **Whole corpus (100 files)** | 42.3 MiB | **63.4 %** | 65.6 % |
-| **Per-file median** | | 57.8 % | **57 %** |
+| File | Input | silk | silk + options | svgo |
+|---|---:|---:|---:|---:|
+| 2024-08-17…ReconstHisto-d.svg | 1.6 MiB | 31.2 % | **30.6 %** | 43.4 % |
+| OSSMS-Vaivre.svg | 5.3 MiB | 36.0 % | **35.5 %** | 50.6 % |
+| SFI.svg ¹ | 2.3 MiB | 56.4 % | 55.1 % | **52.9 %** |
+| Coloriage-TDF-Citadelle.svg | 514 KiB | 32.9 % | **32.4 %** | 47.3 % |
+| Ruler_illustration.svg | 52 KiB | **37.2 %** | **37.2 %** | 37.7 % |
+| CrystalTreeofLife_SVG.svg | 593 KiB | 11.8 % | 11.6 % | **11.0 %** |
+| Jade_dragon.svg | 211 KiB | 39.8 % | 39.5 % | **33.6 %** |
+| Feedback_Punkteabfrage.svg | 611 KiB | 27.7 % | 27.7 % | **27.1 %** |
+| Lo-Fi_House_Vinyl_Cover.svg | 2.1 MiB | 34.2 % | 34.2 % | 34.2 % |
+| Le_Fritkot_BW.svg | 304 KiB | 64.4 % | 64.1 % | **53.6 %** |
+| Fuehrung.svg | 333 KiB | **55.0 %** | **55.0 %** | fails to parse |
+| **Whole corpus (100 files)** | 42.3 MiB | 63.4 % | **63.1 %** | 65.6 % |
+| **Per-file median** | | 57.8 % | 57.15 % | **57 %** |
+| **Files smaller than svgo's output** | | 37 | 40 | |
+| **Pixel-gate failures** | | 0 | 0 | 9 |
 
 ¹ svgo's output for `SFI.svg` exceeds the anti-aliasing budget of the pixel
 gate.
 
-svgo still wins the per-file median by under a point (57 % against
-57.8 %). The gap comes from passes that silk refuses: renaming ids and
-deleting named ones (this breaks `sprite.svg#icon` and other external
-references), deleting content it does not recognize, and merging
-overlapping paths (this double-paints under opacity). svgo also rounds
-path data to a looser budget (0.001 against 0.0005 for silk at three
-decimals) and turns more curves into arcs, near the tolerance boundary
-where its own pixel failures concentrate.
+On the 17,008-file stress corpus, the two options save another 0.25 %. Six
+files newly fail the resvg gate and one passes again; all six come from
+loose rounding.
+
+svgo still wins the per-file median by a few tenths of a point. Looser
+rounding closes only about a tenth of the path-data gap. The rest comes
+from choices silk makes on purpose:
+
+- Tiny segments of stroked paths keep 4 or 5 decimals, because a stroke
+  join turns their rounding error into a visible spike.
+- Arcs and quadratics replace curves only on unstroked shapes.
+- silk keeps ids that svgo renames or deletes (this breaks
+  `sprite.svg#icon` and other external references), and keeps content it
+  does not recognize.
+- silk does not merge overlapping paths (this double-paints under
+  opacity).
 
 ## Development and tests
 
