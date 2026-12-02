@@ -66,7 +66,12 @@ func run(cs []Cmd, o Options, collect bool) ([]byte, []Cmd) {
 		st.emitted = make([]Cmd, 0, len(cs))
 		st.arenaBlock = min(4096, len(cs)*3+8)
 	}
-	inVecs := incomingVecs(cs)
+	// The tracker runs one command ahead of the loop: only the next
+	// command's incoming vector is ever needed.
+	var vt vecTracker
+	if len(cs) > 0 {
+		vt.next(cs[0])
+	}
 	for i, c := range cs {
 		// Removing or re-basing the command before a smooth curve would
 		// change that curve's reflected control point.
@@ -74,7 +79,8 @@ func run(cs []Cmd, o Options, collect bool) ([]byte, []Cmd) {
 		st.nextClose = i+1 < len(cs) && (cs[i+1].Op|0x20) == 'z'
 		st.nextVX, st.nextVY, st.nextVOK = 0, 0, false
 		if i+1 < len(cs) {
-			st.nextVX, st.nextVY, st.nextVOK = inVecs[i+1].x, inVecs[i+1].y, inVecs[i+1].ok
+			v := vt.next(cs[i+1])
+			st.nextVX, st.nextVY, st.nextVOK = v.x, v.y, v.ok
 		}
 		st.command(c)
 	}
@@ -89,62 +95,64 @@ type inVec struct {
 	ok   bool
 }
 
-// incomingVecs computes, for every command, the exact vector from its start
-// point to its first geometric point (first control, or the endpoint for
-// lines and arcs). The consumer derives that direction — a curve tangent, a
-// join, an auto-oriented marker — from the EMITTED shared vertex, so it is
-// corrupted by that vertex's rounding residual: the vertex must be emitted
-// precisely enough for the residual to stay small against this vector.
-func incomingVecs(cs []Cmd) []inVec {
-	out := make([]inVec, len(cs))
-	x, y, sx, sy := 0.0, 0.0, 0.0, 0.0
-	for i, c := range cs {
-		rel := c.Op >= 'a'
-		ox, oy := 0.0, 0.0
+// vecTracker computes, command by command, the exact vector from a
+// command's start point to its first geometric point (first control, or the
+// endpoint for lines and arcs). The consumer derives that direction — a
+// curve tangent, a join, an auto-oriented marker — from the EMITTED shared
+// vertex, so it is corrupted by that vertex's rounding residual: the vertex
+// must be emitted precisely enough for the residual to stay small against
+// this vector.
+type vecTracker struct{ x, y, sx, sy float64 }
+
+// next returns c's incoming vector and advances the exact current point
+// past c. Commands must be fed in order.
+func (t *vecTracker) next(c Cmd) inVec {
+	var out inVec
+	rel := c.Op >= 'a'
+	ox, oy := 0.0, 0.0
+	if rel {
+		ox, oy = t.x, t.y
+	}
+	switch c.Op | 0x20 {
+	case 'm':
+		t.x, t.y = ox+c.Args[0], oy+c.Args[1]
+		t.sx, t.sy = t.x, t.y
+	case 'z':
+		t.x, t.y = t.sx, t.sy
+	case 'l':
+		out = inVec{ox + c.Args[0] - t.x, oy + c.Args[1] - t.y, true}
+		t.x, t.y = ox+c.Args[0], oy+c.Args[1]
+	case 'h':
+		nx := c.Args[0]
 		if rel {
-			ox, oy = x, y
+			nx += t.x
 		}
-		switch c.Op | 0x20 {
-		case 'm':
-			x, y = ox+c.Args[0], oy+c.Args[1]
-			sx, sy = x, y
-		case 'z':
-			x, y = sx, sy
-		case 'l':
-			out[i] = inVec{ox + c.Args[0] - x, oy + c.Args[1] - y, true}
-			x, y = ox+c.Args[0], oy+c.Args[1]
-		case 'h':
-			nx := c.Args[0]
-			if rel {
-				nx += x
-			}
-			out[i] = inVec{nx - x, 0, true}
-			x = nx
-		case 'v':
-			ny := c.Args[0]
-			if rel {
-				ny += y
-			}
-			out[i] = inVec{0, ny - y, true}
-			y = ny
-		case 'c':
-			out[i] = inVec{ox + c.Args[0] - x, oy + c.Args[1] - y, true}
-			x, y = ox+c.Args[4], oy+c.Args[5]
-		case 's':
-			// The first control is a reflection; the second edge is the
-			// first vertex-anchored vector the consumer computes.
-			out[i] = inVec{ox + c.Args[0] - x, oy + c.Args[1] - y, true}
-			x, y = ox+c.Args[2], oy+c.Args[3]
-		case 'q':
-			out[i] = inVec{ox + c.Args[0] - x, oy + c.Args[1] - y, true}
-			x, y = ox+c.Args[2], oy+c.Args[3]
-		case 't':
-			out[i] = inVec{ox + c.Args[0] - x, oy + c.Args[1] - y, true}
-			x, y = ox+c.Args[0], oy+c.Args[1]
-		case 'a':
-			out[i] = inVec{ox + c.Args[5] - x, oy + c.Args[6] - y, true}
-			x, y = ox+c.Args[5], oy+c.Args[6]
+		out = inVec{nx - t.x, 0, true}
+		t.x = nx
+	case 'v':
+		ny := c.Args[0]
+		if rel {
+			ny += t.y
 		}
+		out = inVec{0, ny - t.y, true}
+		t.y = ny
+	case 'c':
+		out = inVec{ox + c.Args[0] - t.x, oy + c.Args[1] - t.y, true}
+		t.x, t.y = ox+c.Args[4], oy+c.Args[5]
+	case 's':
+		// The first control is a reflection; the second edge is the
+		// first vertex-anchored vector the consumer computes.
+		out = inVec{ox + c.Args[0] - t.x, oy + c.Args[1] - t.y, true}
+		t.x, t.y = ox+c.Args[2], oy+c.Args[3]
+	case 'q':
+		out = inVec{ox + c.Args[0] - t.x, oy + c.Args[1] - t.y, true}
+		t.x, t.y = ox+c.Args[2], oy+c.Args[3]
+	case 't':
+		out = inVec{ox + c.Args[0] - t.x, oy + c.Args[1] - t.y, true}
+		t.x, t.y = ox+c.Args[0], oy+c.Args[1]
+	case 'a':
+		out = inVec{ox + c.Args[5] - t.x, oy + c.Args[6] - t.y, true}
+		t.x, t.y = ox+c.Args[5], oy+c.Args[6]
 	}
 	return out
 }
