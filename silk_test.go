@@ -293,8 +293,8 @@ func TestAllocationBudget(t *testing.T) {
 	// SILK_CORPUS points the other suites at.
 	const budgetCorpus = "testdata/corpus"
 	const (
-		maxAllocs = 178000   // measured 154.6k (go1.26)
-		maxBytes  = 18500000 // measured 16.1MB (go1.26)
+		maxAllocs = 158000   // measured 137.5k (go1.27)
+		maxBytes  = 14300000 // measured 12.4MB (go1.27)
 	)
 	res := testing.Benchmark(func(b *testing.B) { benchCorpus(b, budgetCorpus) })
 	if res.N == 0 {
