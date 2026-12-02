@@ -147,10 +147,21 @@ func OptimizePresentation(doc *dom.Node, refs *Refs, prec int) {
 				roundAttr(n, name, gp)
 			}
 		}
-		for name := range numericRoundProps {
-			roundAttr(n, name, prec)
+		// Walk the element's few attributes rather than every known
+		// property. The phases keep their order (a value rounded to 1 is
+		// then dropped as a default); within a phase the decisions are
+		// independent of one another.
+		var buf [8]string
+		names := attrNames(n, buf[:0])
+		for _, name := range names {
+			if numericRoundProps[name] {
+				roundAttr(n, name, prec)
+			}
 		}
-		for name := range exactNumericProps {
+		for _, name := range names {
+			if !exactNumericProps[name] {
+				continue
+			}
 			if name == "stroke-dasharray" && dasharrayHasNegative(n) {
 				// A negative value (even -0) makes the whole list invalid
 				// and the stroke renders solid; normalizing the sign away
@@ -159,9 +170,25 @@ func OptimizePresentation(doc *dom.Node, refs *Refs, prec int) {
 			}
 			roundAttr(n, name, -1)
 		}
-		optimizeColorAttrs(n, refs)
+		optimizeColorAttrs(n, refs, names)
 		return true
 	})
+}
+
+// attrNames appends n's attribute names to dst, each once: the accessors
+// act on a name's first occurrence, so a repeated name is handled once.
+func attrNames(n *dom.Node, dst []string) []string {
+next:
+	for i := range n.Attrs {
+		name := n.Attrs[i].Name
+		for _, seen := range dst {
+			if seen == name {
+				continue next
+			}
+		}
+		dst = append(dst, name)
+	}
+	return dst
 }
 
 // roundAttr minifies a numeric (or number-list) attribute value, keeping the
@@ -316,9 +343,9 @@ func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int) {
 	}
 }
 
-func optimizeColorAttrs(n *dom.Node, refs *Refs) {
-	for prop := range colorProps {
-		if !n.HasAttr(prop) {
+func optimizeColorAttrs(n *dom.Node, refs *Refs, names []string) {
+	for _, prop := range names {
+		if !colorProps[prop] || !n.HasAttr(prop) {
 			continue
 		}
 		v, ok := n.AttrValue(prop)
@@ -333,8 +360,9 @@ func optimizeColorAttrs(n *dom.Node, refs *Refs) {
 			n.SetAttr(prop, s)
 		}
 	}
-	for prop, defaults := range defaultValues {
-		if colorProps[prop] || !n.HasAttr(prop) {
+	for _, prop := range names {
+		defaults, known := defaultValues[prop]
+		if !known || colorProps[prop] || !n.HasAttr(prop) {
 			continue
 		}
 		if v, ok := n.AttrValue(prop); ok {
