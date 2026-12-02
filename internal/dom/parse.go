@@ -43,6 +43,10 @@ func Parse(svg []byte) (*Node, error) {
 	cur := doc
 	depth := 0
 	var open *Node // node whose start tag is being lexed (element or PI)
+	// Attributes collect in a reused buffer and move to the element once,
+	// at exact size, when its start tag closes: growing each element's
+	// slice from empty cost several copies per tag.
+	var attrs []Attr
 	var entities map[string]string
 	tagStart := 0
 	prev := 0
@@ -79,6 +83,7 @@ func Parse(svg []byte) (*Node, error) {
 		case xml.StartTagToken:
 			open = &Node{Kind: KindElement, Name: string(l.Text())}
 			tagStart = start
+			attrs = attrs[:0]
 
 		case xml.StartTagPIToken:
 			open = &Node{Kind: KindProcInst, Name: string(l.Text())}
@@ -87,7 +92,7 @@ func Parse(svg []byte) (*Node, error) {
 		case xml.AttributeToken:
 			if open != nil && open.Kind == KindElement {
 				val, opaque := decodeAttrValue(l.AttrVal(), entities)
-				open.Attrs = append(open.Attrs, Attr{
+				attrs = append(attrs, Attr{
 					Name:   string(l.Text()),
 					value:  val,
 					opaque: opaque,
@@ -102,6 +107,7 @@ func Parse(svg []byte) (*Node, error) {
 				return nil, fmt.Errorf("dom: malformed processing instruction <?%s", open.Name)
 			}
 			open.rawStart = svg[tagStart:off:off]
+			open.Attrs = takeAttrs(attrs)
 			open.Parent = cur
 			cur.Children = append(cur.Children, open)
 			cur = open
@@ -116,6 +122,7 @@ func Parse(svg []byte) (*Node, error) {
 				return nil, fmt.Errorf("dom: malformed processing instruction <?%s", open.Name)
 			}
 			open.rawStart = svg[tagStart:off:off]
+			open.Attrs = takeAttrs(attrs)
 			open.SelfClosing = true
 			open.Parent = cur
 			cur.Children = append(cur.Children, open)
@@ -201,4 +208,13 @@ func fixEncodingDecl(doc *Node) {
 		}
 		return
 	}
+}
+
+// takeAttrs copies the attributes collected for a start tag into a slice of
+// their own, nil when there are none.
+func takeAttrs(attrs []Attr) []Attr {
+	if len(attrs) == 0 {
+		return nil
+	}
+	return append([]Attr(nil), attrs...)
 }
