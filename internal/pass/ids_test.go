@@ -11,7 +11,7 @@ func TestGeneratedID(t *testing.T) {
 	for id, want := range map[string]bool{
 		"path1234": true, "g5678": true, "path3426-8-2-4-2": true,
 		"linearGradient1234": true, "feGaussianBlur7367": true,
-		"layer1": true, "Layer_1": true, "svg5": true, "stop5": true,
+		"layer1": true, "Layer_1": true, "svg5": true, "stop5": true, "style6": true,
 		"XMLID_12_": true, "rect113_2": true,
 		"logo": false, "icon-home": false, "path": false, "path-1a": false,
 		"pin1A": false, "Mountain_ash_22_": false, "_x30_.1.0.1": false,

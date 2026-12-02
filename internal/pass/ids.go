@@ -104,7 +104,7 @@ var generatedPrefixes = map[string]bool{
 	"image": true, "layer": true, "line": true, "lineargradient": true,
 	"marker": true, "mask": true, "metadata": true, "path": true,
 	"pattern": true, "polygon": true, "polyline": true,
-	"radialgradient": true, "rect": true, "stop": true, "svg": true,
+	"radialgradient": true, "rect": true, "stop": true, "style": true, "svg": true,
 	"switch": true, "text": true, "textpath": true, "title": true,
 	"tspan": true, "use": true,
 }
