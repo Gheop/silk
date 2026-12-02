@@ -8,6 +8,10 @@
 # svgo is taken from $SVGO if set, else from PATH, else run through npx.
 # npx resolves the package on every call, which adds about a second per
 # file and inflates svgo's timings; prefer a local binary.
+#
+# With SILK_CHART=DIR, the script also redraws the README speed chart into
+# DIR (speed-light.svg, speed-dark.svg): scripts/speedchart times five
+# corpus files with hyperfine and prints the image's alt text.
 set -u
 export LC_ALL=C
 
@@ -20,6 +24,11 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 go build -o "$tmp/silk" ./cmd/silk || exit 1
+
+if [ -n "${SILK_CHART:-}" ] && ! command -v hyperfine >/dev/null 2>&1; then
+  echo "SILK_CHART needs hyperfine on PATH" >&2
+  exit 2
+fi
 
 if [ -n "${SVGO:-}" ]; then
   svgo_cmd=("$SVGO")
@@ -79,3 +88,10 @@ printf 'TOTAL bytes: input=%d silk=%d (%.1f%%) svgo=%d (%.1f%%)\n' \
   "$total_svgo" "$(awk "BEGIN{print 100*$total_svgo/$total_in}")"
 printf 'MEDIAN size ratio: silk=%s%% svgo=%s%%\n' \
   "$(median "${ratios_silk[@]}")" "$(median "${ratios_svgo[@]}")"
+
+if [ -n "${SILK_CHART:-}" ]; then
+  echo
+  echo "Speed chart in $SILK_CHART, alt text:"
+  go run ./scripts/speedchart -silk "$tmp/silk" -svgo "${svgo_cmd[*]}" \
+    -out "$SILK_CHART" "$corpus" || exit 1
+fi

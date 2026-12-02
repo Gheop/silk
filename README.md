@@ -26,14 +26,14 @@ diagrams and icons), silk v0.7.2, one machine:
   needs 23.5 s through its Node API, startup excluded: about 14× slower.
 - **Speed per process.** One CLI call per file: 2.1 s for all 100 files,
   against about 50 s for the svgo CLI, about 24× slower. Node startup alone
-  costs more than silk's whole run on small files (2 ms against 221 ms for
-  a 6 KiB file).
+  costs more than silk's whole run on small files: about 2 ms against more
+  than 200 ms.
 - **Safe to embed.** Deterministic, idempotent, never panics, bounded time
   and memory on hostile input.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
-  <img alt="Time per file, CLI including process startup, median of 15 runs. 2 KiB icon: silk 2.2 ms, svgo 212 ms. 6 KiB drawing: 2.3 ms against 221 ms. 211 KiB illustration: 8.7 ms against 292 ms. 1.6 MiB scan: 64.5 ms against 549 ms. 5.3 MiB drawing: 215 ms against 1,532 ms." src="docs/speed-light.svg" width="720">
+  <img alt="Time per file, CLI including process startup, median of 15 runs. 2 KiB file: silk 2.2 ms, svgo 219 ms. 6 KiB file: 2.4 ms against 260 ms. 192 KiB file: 15.0 ms against 406 ms. 1.6 MiB file: 67.2 ms against 596 ms. 5.3 MiB file: 234 ms against 1,650 ms." src="docs/speed-light.svg" width="720">
 </picture>
 
 ## Quick start
@@ -208,7 +208,16 @@ SVGO=/path/to/svgo scripts/bench.sh CORPUS_DIR
 The script takes svgo from `$SVGO`, else from `PATH`, else through `npx`.
 `npx` adds about a second per file, so give it a local binary for timings.
 
-The per-file chart comes from `hyperfine`, median of 15 runs per file.
+The per-file chart comes from `scripts/speedchart`. It picks five corpus
+files across the size range, times both CLIs with `hyperfine` (median of 15
+runs) and writes a light and a dark SVG, optimized by silk. Set
+`SILK_CHART` to run it after the benchmark; it prints the image's alt text
+for the README:
+
+```
+SILK_CHART=docs SVGO=/path/to/svgo scripts/bench.sh CORPUS_DIR
+```
+
 svgo runs single-pass by default and silk multipass, so silk does more work
 in these timings.
 
