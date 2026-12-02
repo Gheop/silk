@@ -1,6 +1,8 @@
 package pass
 
 import (
+	"strings"
+
 	"github.com/Gheop/silk/internal/dom"
 )
 
@@ -144,6 +146,11 @@ func collapseGroup(g *dom.Node, refs *Refs) bool {
 			if a.Name == "opacity" {
 				return false // combining opacities is a numeric rewrite; skip
 			}
+			if relativeToInherited(a.Name, cv) {
+				// 200%, 2em, bolder: the child computes its value from the
+				// group's, which would then come from further up.
+				return false
+			}
 			// The child's own value already masks the group's: drop it.
 		default:
 			moves = append(moves, move{a.Name, v})
@@ -171,4 +178,31 @@ func loneElementChild(g *dom.Node) *dom.Node {
 		}
 	}
 	return el
+}
+
+// relativeToInherited reports whether an inheritable property's value is
+// computed from the parent's value rather than replacing it.
+func relativeToInherited(name, value string) bool {
+	v := strings.ToLower(strings.TrimSpace(value))
+	for _, fn := range [...]string{"calc(", "var(", "env(", "attr("} {
+		if strings.Contains(v, fn) {
+			return true // may refer to anything inherited
+		}
+	}
+	switch name {
+	case "font-size":
+		if v == "larger" || v == "smaller" {
+			return true
+		}
+		for _, unit := range [...]string{"%", "em", "ex", "ch"} {
+			if strings.HasSuffix(v, unit) && !strings.HasSuffix(v, "rem") {
+				return true
+			}
+		}
+	case "font-weight":
+		return v == "bolder" || v == "lighter"
+	case "font-stretch":
+		return v == "wider" || v == "narrower"
+	}
+	return false
 }

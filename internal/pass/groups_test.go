@@ -134,3 +134,30 @@ func TestCollapseGroupsKeepsAttrsOffNestedSVG(t *testing.T) {
 		t.Errorf("group attributes pushed onto a nested svg:\n got: %q\nwant: %q", got, in)
 	}
 }
+
+func TestCollapseKeepsGroupsForRelativeChildValues(t *testing.T) {
+	for _, child := range []string{
+		`font-size="200%"`, `font-size="2em"`, `font-size="1.5ex"`, `font-size="larger"`,
+		`font-weight="bolder"`, `font-weight="lighter"`, `font-stretch="wider"`,
+		`font-size="calc(1em + 2px)"`,
+	} {
+		in := `<svg><g font-size="20" font-weight="300" font-stretch="condensed"><text ` + child + `>a</text></g></svg>`
+		doc := parse(t, in)
+		CollapseGroups(doc, Analyze(doc))
+		if got := string(dom.Serialize(doc)); !strings.Contains(got, "<g ") {
+			t.Errorf("%s: group collapsed: %s", child, got)
+		}
+	}
+	// A paint server reference is not relative to the group's paint.
+	doc := parse(t, `<svg><g fill="red"><path fill="url(#g)" d="M0 0h1v1z"/></g><linearGradient id="g"/></svg>`)
+	CollapseGroups(doc, Analyze(doc))
+	if got := string(dom.Serialize(doc)); strings.Contains(got, "<g") {
+		t.Errorf("url() value: group kept: %s", got)
+	}
+	// Absolute values still mask the group's.
+	doc = parse(t, `<svg><g font-size="20"><text font-size="12px">a</text></g></svg>`)
+	CollapseGroups(doc, Analyze(doc))
+	if got := string(dom.Serialize(doc)); strings.Contains(got, "<g") {
+		t.Errorf("absolute value: group kept: %s", got)
+	}
+}
