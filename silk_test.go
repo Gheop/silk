@@ -38,7 +38,16 @@ func corpusSVGs(t *testing.T) []string {
 // The corpus gate: every corpus file must optimize deterministically,
 // idempotently, never grow, and render pixel-identically.
 func TestCorpus(t *testing.T) {
-	opts := Options{Precision: 3, RemoveGeneratedIDs: true}
+	corpusGate(t, Options{Precision: 3, RemoveGeneratedIDs: true})
+}
+
+// The optional passes trade Inkscape fidelity and geometric slack for
+// size; their output must still pass the same gate.
+func TestCorpusWithOptions(t *testing.T) {
+	corpusGate(t, Options{Precision: 3, RemoveGeneratedIDs: true, LooseRounding: true, RemoveEditorOnly: true})
+}
+
+func corpusGate(t *testing.T, opts Options) {
 	for _, f := range corpusSVGs(t) {
 		f := f
 		t.Run(filepath.Base(f), func(t *testing.T) {
@@ -123,7 +132,7 @@ func TestOptimizeDoesNotMutateInput(t *testing.T) {
 
 func TestDefaultOptions(t *testing.T) {
 	o := DefaultOptions()
-	if o.Precision != 3 || !o.Multipass || !o.RemoveGeneratedIDs {
+	if o.Precision != 3 || !o.Multipass || !o.RemoveGeneratedIDs || o.LooseRounding || o.RemoveEditorOnly {
 		t.Errorf("unexpected defaults: %+v", o)
 	}
 }

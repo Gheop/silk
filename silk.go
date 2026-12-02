@@ -44,6 +44,13 @@ type Options struct {
 	// twice the geometric error. Arcs, tiny segments and closing points
 	// keep plain rounding. Off by default.
 	LooseRounding bool
+
+	// RemoveEditorOnly deletes content that only an editor draws: Inkscape
+	// flowed text (flowRoot) and mesh gradients. Browsers, resvg and librsvg
+	// render none of it, so the output looks the same there; reopened in
+	// Inkscape, the file loses that text and those gradients. Off by
+	// default.
+	RemoveEditorOnly bool
 }
 
 // DefaultOptions returns the recommended configuration.
@@ -110,6 +117,9 @@ func optimizeOnce(svg []byte, opts Options, cache *pass.PathCache) ([]byte, erro
 	refs := pass.Analyze(doc)
 	prec := pathPrecision(opts, doc)
 	pass.PruneStyles(doc, refs)
+	if opts.RemoveEditorOnly {
+		pass.RemoveEditorOnly(doc, refs)
+	}
 	pass.Cleanup(doc, refs)
 	if opts.RemoveGeneratedIDs {
 		pass.RemoveGeneratedIDs(doc, refs)
