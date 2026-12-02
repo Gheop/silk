@@ -115,3 +115,63 @@ func TestMergePathsKeepsBBoxRelativeCSS(t *testing.T) {
 		t.Errorf("inset-clipped paths merged:\n got: %q\nwant: %q", got, in)
 	}
 }
+
+func TestMergePathsSeparatesByHulls(t *testing.T) {
+	merge := func(in string, prec int) string {
+		doc := parse(t, in)
+		MergePaths(doc, Analyze(doc), prec, NewPathCache())
+		return string(dom.Serialize(doc))
+	}
+	// Two triangles share a box but lie on either side of its diagonal,
+	// 0.74 apart: at 3 decimals their hulls clear the 0.2 margin.
+	in := `<svg><path fill="red" d="M0 0h10L0 9z"/><path fill="red" d="M10 10H0l10-9z"/></svg>`
+	want := `<svg><path fill="red" d="M0 0h10L0 9zM10 10H0l10-9z"/></svg>`
+	if got := merge(in, 3); got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
+	// At 2 decimals the margin is 2 units: too close to merge, as are
+	// exact coordinates, which have no grid to size it on.
+	for _, prec := range []int{2, -1} {
+		if got := merge(in, prec); got != in {
+			t.Errorf("prec %d: close neighbours merged: %s", prec, got)
+		}
+	}
+	// Disjoint boxes keep the same margin: squares 0.05 apart would blend
+	// their facing edges into one coverage.
+	in2 := `<svg><path fill="red" d="M0 0h1v1H0z"/><path fill="red" d="M1.05 0h1v1h-1z"/></svg>`
+	if got := merge(in2, 3); got != in2 {
+		t.Errorf("close boxes merged: %s", got)
+	}
+	in2 = `<svg><path fill="red" d="M0 0h1v1H0z"/><path fill="red" d="M2 0h1v1H2z"/></svg>`
+	if got := merge(in2, 3); got == in2 {
+		t.Errorf("distant boxes not merged: %s", got)
+	}
+	// Touching triangles stay apart: touching shapes may cancel windings
+	// or blend their shared edge.
+	in = `<svg><path fill="red" d="M0 0h10L0 10z"/><path fill="red" d="M10 10H0l10-10z"/></svg>`
+	if got := merge(in, 3); got != in {
+		t.Errorf("touching hulls merged: %s", got)
+	}
+	// A stroke widens the reach: the miter reach of a width-1 stroke spans
+	// the 0.74 gap.
+	in = `<svg><path fill="red" stroke="#000" d="M0 0h10L0 9z"/><path fill="red" stroke="#000" d="M10 10H0l10-9z"/></svg>`
+	if got := merge(in, 3); got != in {
+		t.Errorf("stroked neighbours merged: %s", got)
+	}
+}
+
+func TestHullsApart(t *testing.T) {
+	sq := func(x, y float64) hull {
+		return convexHull([]point{{x, y}, {x + 1, y}, {x + 1, y + 1}, {x, y + 1}, {x + .5, y + .5}})
+	}
+	if got := len(sq(0, 0).pts); got != 4 {
+		t.Fatalf("square hull has %d points", got)
+	}
+	if !hullsApart(sq(0, 0), sq(2, 0), 0.5) || hullsApart(sq(0, 0), sq(2, 0), 1) {
+		t.Error("gap of 1 between squares misjudged")
+	}
+	seg := convexHull([]point{{0, 0}, {10, 10}})
+	if !hullsApart(seg, convexHull([]point{{6, 4}}), 0) || hullsApart(seg, convexHull([]point{{5, 5}}), 0) {
+		t.Error("point against a diagonal segment misjudged")
+	}
+}

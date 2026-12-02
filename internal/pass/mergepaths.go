@@ -11,13 +11,15 @@ import (
 
 // MergePaths joins adjacent <path> siblings that share every attribute and
 // provably paint independently. Merging reorders painting (all fill, then
-// all stroke, in one element) and joins windings, so the bounding boxes,
-// inflated by the stroke reach, must be disjoint.
+// all stroke, in one element) and joins windings, so the shapes must stay
+// apart by more than the stroke reach: their bounding boxes, or failing
+// that the convex hulls of their subpaths.
 func MergePaths(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
 	if refs.Dynamic() {
 		return
 	}
 	m := merger{refs: refs, prec: prec, docSafe: noopSafeDoc(doc), cache: cache}
+	m.prepareHulls(doc)
 	doc.Walk(func(n *dom.Node) bool {
 		if n.Kind != dom.KindElement {
 			return true
@@ -45,7 +47,7 @@ func (m *merger) mergeChildren(parent *dom.Node) {
 		// the joined d is written once at the end, so an n-element chain
 		// costs O(total bytes) instead of re-concatenating per step.
 		var parts []string
-		var acc *bbox
+		var acc *mergeAcc
 		for i < len(parent.Children)-1 {
 			b := parent.Children[i+1]
 			ok, union, dbNorm := m.canMerge(a, b, acc)
@@ -67,52 +69,43 @@ func (m *merger) mergeChildren(parent *dom.Node) {
 	}
 }
 
-// canMerge decides whether b can fold into a (with acc carrying a's box
-// across a chain) and returns the union box plus b's path data normalized
-// for concatenation. It mutates nothing. All geometry comes from the path
-// cache: the merge decision is taken on what will actually be emitted, and
-// nothing is ever re-parsed.
-func (m *merger) canMerge(a, b *dom.Node, acc *bbox) (bool, *bbox, string) {
-	if a.Kind != dom.KindElement || b.Kind != dom.KindElement ||
-		localName(a.Name) != "path" || localName(b.Name) != "path" {
-		return false, nil, ""
-	}
-	if a.HasAttr("id") || b.HasAttr("id") {
-		return false, nil, ""
-	}
-	// Children (title, desc, animations) belong to one path: joining would
-	// drop the absorbed ones and extend an animation over new geometry.
-	if len(a.Children) > 0 || len(b.Children) > 0 {
-		return false, nil, ""
-	}
-	// marker-start/end render at the ends of the whole path, not of each
-	// subpath: joining two marker-carrying paths silently deletes the
-	// markers at the seam even when every attribute matches.
-	if !markerSafeElement(m.refs, a) || !markerSafeElement(m.refs, b) {
-		return false, nil, ""
-	}
-	if !sameAttrsExceptD(a, b) {
-		return false, nil, ""
-	}
-	da, okA := a.AttrValue("d")
-	db, okB := b.AttrValue("d")
-	if !okA || !okB {
-		return false, nil, ""
-	}
-	inflate, ok := strokeReach(a)
+// mergeAcc is the geometry of a chain merged so far: its overall box and
+// each piece, whose hulls are only computed when boxes overlap.
+type mergeAcc struct {
+	box    bbox
+	pieces []mergePiece
+}
+
+type mergePiece struct {
+	d     string
+	mode  pathMode
+	box   bbox
+	hulls []hull
+	state int8 // 0 hulls not computed, 1 computed, -1 unavailable
+}
+
+// canMerge decides whether b can fold into a (with acc carrying the chain's
+// geometry) and returns the grown accumulator plus b's path data normalized
+// for concatenation. It mutates no node. All geometry comes from the path
+// cache: the merge decision is taken on what will actually be emitted.
+func (m *merger) canMerge(a, b *dom.Node, acc *mergeAcc) (bool, *mergeAcc, string) {
+	da, db, modeA, modeB, inflate, ok := m.pair(a, b)
 	if !ok {
 		return false, nil, ""
 	}
-	modeA := pathOptions(m.refs, a, m.prec, m.docSafe)
-	modeB := pathOptions(m.refs, b, m.prec, m.docSafe)
-	ba := acc
-	if ba == nil {
-		if box, bok := m.cache.emittedBBox(da, modeA); bok {
-			ba = &box
+	if acc == nil {
+		box, bok := m.cache.emittedBBox(da, modeA)
+		if !bok {
+			return false, nil, ""
 		}
+		acc = &mergeAcc{box: box, pieces: []mergePiece{{d: da, mode: modeA, box: box}}}
 	}
 	bb, okBB := m.cache.emittedBBox(db, modeB)
-	if ba == nil || !okBB || !disjoint(*ba, bb, inflate) {
+	if !okBB {
+		return false, nil, ""
+	}
+	pb := mergePiece{d: db, mode: modeB, box: bb}
+	if !m.apart(acc, &pb, inflate) {
 		return false, nil, ""
 	}
 	// Normalization re-parses b's data: it runs last, only for merges that
@@ -121,11 +114,189 @@ func (m *merger) canMerge(a, b *dom.Node, acc *bbox) (bool, *bbox, string) {
 	if !okN {
 		return false, nil, ""
 	}
-	union := bbox{
-		min(ba.minX, bb.minX), min(ba.minY, bb.minY),
-		max(ba.maxX, bb.maxX), max(ba.maxY, bb.maxY),
+	acc.box = bbox{
+		min(acc.box.minX, bb.minX), min(acc.box.minY, bb.minY),
+		max(acc.box.maxX, bb.maxX), max(acc.box.maxY, bb.maxY),
 	}
-	return true, &union, dbNorm
+	acc.pieces = append(acc.pieces, pb)
+	return true, acc, dbNorm
+}
+
+// pair runs the checks that depend on a and b alone and returns what the
+// geometric test needs: both path data, their modes and the stroke reach.
+func (m *merger) pair(a, b *dom.Node) (da, db string, modeA, modeB pathMode, inflate float64, ok bool) {
+	if a.Kind != dom.KindElement || b.Kind != dom.KindElement ||
+		localName(a.Name) != "path" || localName(b.Name) != "path" {
+		return
+	}
+	if a.HasAttr("id") || b.HasAttr("id") {
+		return
+	}
+	// Children (title, desc, animations) belong to one path: joining would
+	// drop the absorbed ones and extend an animation over new geometry.
+	if len(a.Children) > 0 || len(b.Children) > 0 {
+		return
+	}
+	// marker-start/end render at the ends of the whole path, not of each
+	// subpath: joining two marker-carrying paths silently deletes the
+	// markers at the seam even when every attribute matches.
+	if !markerSafeElement(m.refs, a) || !markerSafeElement(m.refs, b) {
+		return
+	}
+	if !sameAttrsExceptD(a, b) {
+		return
+	}
+	da, okA := a.AttrValue("d")
+	db, okB := b.AttrValue("d")
+	if !okA || !okB {
+		return
+	}
+	inflate, ok = strokeReach(a)
+	if !ok {
+		return
+	}
+	return da, db, pathOptions(m.refs, a, m.prec, m.docSafe), pathOptions(m.refs, b, m.prec, m.docSafe), inflate, true
+}
+
+// apart reports whether b's geometry stays more than twice the stroke
+// reach away from every piece of the chain. Boxes decide when they can;
+// overlapping boxes fall back to the convex hulls of the subpaths, which
+// separate shapes nested in each other's boxes, like map regions.
+func (m *merger) apart(acc *mergeAcc, b *mergePiece, inflate float64) bool {
+	coarsest := b.mode.prec
+	for i := range acc.pieces {
+		coarsest = min(coarsest, acc.pieces[i].mode.prec)
+	}
+	if disjoint(acc.box, b.box, inflate+clearance(coarsest, coarsest)/2) {
+		return true
+	}
+	for i := range acc.pieces {
+		p := &acc.pieces[i]
+		c := clearance(p.mode.prec, b.mode.prec)
+		if disjoint(p.box, b.box, inflate+c/2) {
+			continue
+		}
+		// Exact coordinates have no grid to size the clearance on.
+		if p.mode.prec < 0 || b.mode.prec < 0 || !m.hulls(p) || !m.hulls(b) {
+			return false
+		}
+		gap := 2*inflate + c
+		for _, hp := range p.hulls {
+			for _, hb := range b.hulls {
+				if !hullsApart(hp, hb, gap) {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+// hullClearance is the gap, in grid units per side, that shapes must keep
+// to merge. Precision follows the drawing's size,
+// so this is about a pixel when the drawing fills 512 pixels: shapes that
+// close share no pixel, and one element would blend their edges as a
+// single coverage where two elements composite them (a seam along a
+// shared diagonal moved 512 pixels by 64/255). It also covers rounding:
+// merged, later subpaths are written relative to new neighbours and can
+// round to the other side of a grid line, which must not flip the next
+// round's decision.
+const hullClearance = 100
+
+// clearance is the gap two pieces at the given precisions must keep
+// beyond the stroke reach. Exact coordinates keep none: there the boxes
+// alone decide, and only when disjoint.
+func clearance(precA, precB int) float64 {
+	if precA < 0 || precB < 0 {
+		return 0
+	}
+	return hullClearance * (gridUnit(precA) + gridUnit(precB))
+}
+
+// gridUnit is one unit of the coordinate grid at prec decimals.
+func gridUnit(prec int) float64 {
+	return math.Pow(10, -float64(prec))
+}
+
+// prepareHulls computes in parallel the hulls the merge decisions will ask
+// for: those of adjacent candidates whose boxes overlap. Other lookups,
+// against earlier pieces of a chain, fall back to computing on demand.
+func (m *merger) prepareHulls(doc *dom.Node) {
+	var keys []pathCacheKey
+	queued := map[pathCacheKey]bool{}
+	queue := func(k pathCacheKey) {
+		if _, done := m.cache.hulls[k]; !done && !queued[k] {
+			queued[k] = true
+			keys = append(keys, k)
+		}
+	}
+	doc.Walk(func(n *dom.Node) bool {
+		if n.Kind != dom.KindElement || localName(n.Name) == "switch" {
+			return true
+		}
+		for i := 0; i+1 < len(n.Children); i++ {
+			da, db, modeA, modeB, inflate, ok := m.pair(n.Children[i], n.Children[i+1])
+			if !ok {
+				continue
+			}
+			ba, okA := m.cache.emittedBBox(da, modeA)
+			bb, okB := m.cache.emittedBBox(db, modeB)
+			if okA && okB && !disjoint(ba, bb, inflate) {
+				queue(pathCacheKey{da, modeA})
+				queue(pathCacheKey{db, modeB})
+			}
+		}
+		return true
+	})
+	found := make([][]hull, len(keys))
+	parallelFor(len(keys), func(i int) { found[i] = m.cache.computeHulls(keys[i]) })
+	for i, k := range keys {
+		m.cache.storeHulls(k, found[i])
+	}
+}
+
+// computeHulls returns the subpath hulls of the geometry the path pass
+// emits for key, or nil. Safe for concurrent use.
+func (c *PathCache) computeHulls(key pathCacheKey) []hull {
+	out, ok := c.optimize(key.d, key.pathMode)
+	if !ok {
+		return nil
+	}
+	cs, err := path.Parse([]byte(out))
+	if err != nil {
+		return nil
+	}
+	if hs, hok := subpathHulls(cs); hok {
+		return hs
+	}
+	return nil
+}
+
+// storeHulls records hulls for d and for the data the path pass writes in
+// its place, which is what the next pipeline round reads.
+func (c *PathCache) storeHulls(key pathCacheKey, hs []hull) {
+	c.hulls[key] = hs
+	if out, ok := c.optimize(key.d, key.pathMode); ok {
+		c.hulls[pathCacheKey{out, key.pathMode}] = hs
+	}
+}
+
+// hulls looks up a piece's subpath hulls, computing them if no earlier
+// lookup did.
+func (m *merger) hulls(p *mergePiece) bool {
+	if p.state == 0 {
+		key := pathCacheKey{p.d, p.mode}
+		hs, seen := m.cache.hulls[key]
+		if !seen {
+			hs = m.cache.computeHulls(key)
+			m.cache.storeHulls(key, hs)
+		}
+		p.hulls, p.state = hs, -1
+		if hs != nil {
+			p.state = 1
+		}
+	}
+	return p.state == 1
 }
 
 // normalizeForJoin prepares path data for concatenation after another path:
@@ -269,15 +440,26 @@ func disjoint(a, b bbox, inflate float64) bool {
 // chord bounds.
 func controlBBox(cs []path.Cmd) (bbox, bool) {
 	bb := bbox{math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)}
-	var cx, cy, sx, sy float64
-	var c2x, c2y, qcx, qcy float64
-	prevC, prevQ := false, false
-	add := func(x, y float64) {
+	walkControlPoints(cs, func(x, y float64) {
 		bb.minX = min(bb.minX, x)
 		bb.minY = min(bb.minY, y)
 		bb.maxX = max(bb.maxX, x)
 		bb.maxY = max(bb.maxY, y)
+	}, func() {})
+	if math.IsInf(bb.minX, 1) {
+		return bb, false
 	}
+	return bb, true
+}
+
+// walkControlPoints calls add with every absolute point that bounds the
+// geometry: anchors, curve controls, and a square around each arc. subpath
+// runs before each moveto, so a caller can split the points by subpath; the
+// curves of a subpath lie in the convex hull of its points.
+func walkControlPoints(cs []path.Cmd, add func(x, y float64), subpath func()) {
+	var cx, cy, sx, sy float64
+	var c2x, c2y, qcx, qcy float64
+	prevC, prevQ := false, false
 	for _, c := range cs {
 		rel := c.Op >= 'a'
 		ax := func(v float64) float64 {
@@ -295,6 +477,7 @@ func controlBBox(cs []path.Cmd) (bbox, bool) {
 		wasC, wasQ := false, false
 		switch c.Op | 0x20 {
 		case 'm':
+			subpath()
 			cx, cy = ax(c.Args[0]), ay(c.Args[1])
 			sx, sy = cx, cy
 			add(cx, cy)
@@ -356,8 +539,4 @@ func controlBBox(cs []path.Cmd) (bbox, bool) {
 		}
 		prevC, prevQ = wasC, wasQ
 	}
-	if math.IsInf(bb.minX, 1) {
-		return bb, false
-	}
-	return bb, true
 }

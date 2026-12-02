@@ -23,6 +23,12 @@ type PathCache struct {
 	mu sync.Mutex
 	m  map[pathCacheKey]pathCacheVal
 
+	// hulls holds each path's subpath hulls for merging (nil when
+	// unavailable). It outlives a pipeline round: every round retests the
+	// neighbours that did not merge. Only MergePaths, which runs on one
+	// goroutine, touches it.
+	hulls map[pathCacheKey][]hull
+
 	// LooseRounding is passed to every path optimization. Set it before the
 	// first use: the cached results depend on it.
 	LooseRounding bool
@@ -51,7 +57,7 @@ type pathCacheVal struct {
 }
 
 func NewPathCache() *PathCache {
-	return &PathCache{m: map[pathCacheKey]pathCacheVal{}}
+	return &PathCache{m: map[pathCacheKey]pathCacheVal{}, hulls: map[pathCacheKey][]hull{}}
 }
 
 // optimize returns the emitted encoding for d under the given options: the
