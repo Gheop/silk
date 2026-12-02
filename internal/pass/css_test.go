@@ -15,7 +15,7 @@ func TestPruneStyles(t *testing.T) {
 	}
 	const shapes = `<rect class="fil0 str0" width="1" height="1"/><circle id="dot" r="1"/>`
 	for _, tc := range []struct{ name, css, want string }{
-		{"unused class goes", `.fil0{fill:red} .fil1{fill:none} .str0{stroke:#999}`, `.fil0{fill:red}  .str0{stroke:#999}`},
+		{"unused class goes", `.fil0{fill:red} .fil1{fill:none} .str0{stroke:#999}`, `.fil0{fill:red} .str0{stroke:#999}`},
 		{"unused id goes", `#dot{fill:red}#gone{fill:blue}`, `#dot{fill:red}`},
 		{"one live selector keeps the rule", `.gone, .fil0 {fill:red}`, `.gone, .fil0 {fill:red}`},
 		{"compound with a missing class goes", `rect.fil0.gone{fill:red}rect{stroke:red}`, `rect{stroke:red}`},
@@ -73,7 +73,12 @@ func TestPruneStylesCDATA(t *testing.T) {
 	doc := parse(t, `<svg xmlns="http://www.w3.org/2000/svg"><style><![CDATA[ .a > .b{fill:red} .gone{fill:blue} ]]></style><g class="a"><rect class="b"/></g></svg>`)
 	PruneStyles(doc, Analyze(doc))
 	got := string(dom.Serialize(doc))
-	if !strings.Contains(got, `<![CDATA[ .a > .b{fill:red}  ]]>`) {
+	if !strings.Contains(got, `<![CDATA[ .a > .b{fill:red} ]]>`) {
 		t.Errorf("got %s", got)
+	}
+	doc = parse(t, `<svg xmlns="http://www.w3.org/2000/svg"><style><![CDATA[.c{fill:teal} .dead{fill:red}]]></style><rect class="c"/></svg>`)
+	PruneStyles(doc, Analyze(doc))
+	if got := string(dom.Serialize(doc)); !strings.Contains(got, `<![CDATA[.c{fill:teal}]]>`) {
+		t.Errorf("gap left before ]]>: %s", got)
 	}
 }

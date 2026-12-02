@@ -119,7 +119,9 @@ func pruneRules(css string, live func(string) bool) (string, bool) {
 	b.Grow(len(css))
 	last := 0
 	for _, c := range cut {
-		b.WriteString(css[last:c[0]])
+		// The whitespace that led into a dead rule goes with it, so the
+		// survivors do not collect the gaps.
+		b.WriteString(strings.TrimRight(css[last:c[0]], " \t\r\n\f"))
 		last = c[1]
 	}
 	b.WriteString(css[last:])
