@@ -31,11 +31,17 @@ type Options struct {
 	// 64) so documents that keep shrinking get the extra rounds.
 	Multipass bool
 	MaxPasses int
+
+	// RemoveGeneratedIDs drops the ids an editor numbered (path1234,
+	// g5678-3, XMLID_12_) when nothing in the document references them.
+	// Named ids stay. Leave it off when another file or a page may still
+	// link to such an id (sprite.svg#path1234).
+	RemoveGeneratedIDs bool
 }
 
 // DefaultOptions returns the recommended configuration.
 func DefaultOptions() Options {
-	return Options{Precision: 3, Multipass: true}
+	return Options{Precision: 3, Multipass: true, RemoveGeneratedIDs: true}
 }
 
 // Optimize returns a size-optimized SVG.
@@ -96,6 +102,9 @@ func optimizeOnce(svg []byte, opts Options, cache *pass.PathCache) ([]byte, erro
 	refs := pass.Analyze(doc)
 	prec := pathPrecision(opts, doc)
 	pass.Cleanup(doc, refs)
+	if opts.RemoveGeneratedIDs {
+		pass.RemoveGeneratedIDs(doc, refs)
+	}
 	pass.OptimizePresentation(doc, refs, prec)
 	pass.CollapseGroups(doc, refs)
 	pass.ConvertTransforms(doc, transformPrecision(opts))

@@ -38,7 +38,7 @@ func corpusSVGs(t *testing.T) []string {
 // The corpus gate: every corpus file must optimize deterministically,
 // idempotently, never grow, and render pixel-identically.
 func TestCorpus(t *testing.T) {
-	opts := Options{Precision: 3}
+	opts := Options{Precision: 3, RemoveGeneratedIDs: true}
 	for _, f := range corpusSVGs(t) {
 		f := f
 		t.Run(filepath.Base(f), func(t *testing.T) {
@@ -123,8 +123,24 @@ func TestOptimizeDoesNotMutateInput(t *testing.T) {
 
 func TestDefaultOptions(t *testing.T) {
 	o := DefaultOptions()
-	if o.Precision != 3 || !o.Multipass {
+	if o.Precision != 3 || !o.Multipass || !o.RemoveGeneratedIDs {
 		t.Errorf("unexpected defaults: %+v", o)
+	}
+}
+
+func TestGeneratedIDsFollowTheOption(t *testing.T) {
+	in := []byte(`<svg><path id="path1234" d="M0 0h1v1z"/><path id="logo" d="M2 0h1v1z"/></svg>`)
+	out, err := Optimize(in, DefaultOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(out, []byte("path1234")) || !bytes.Contains(out, []byte(`id="logo"`)) {
+		t.Errorf("defaults: want path1234 gone and logo kept: %s", out)
+	}
+	opts := DefaultOptions()
+	opts.RemoveGeneratedIDs = false
+	if out, err = Optimize(in, opts); err != nil || !bytes.Contains(out, []byte(`id="path1234"`)) {
+		t.Errorf("RemoveGeneratedIDs off: id dropped: %s", out)
 	}
 }
 

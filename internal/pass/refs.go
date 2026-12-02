@@ -1,6 +1,7 @@
 package pass
 
 import (
+	"bytes"
 	"regexp"
 	"strings"
 
@@ -23,6 +24,11 @@ type Refs struct {
 	// HasUse is set when any <use> exists: a subtree can then be re-rendered
 	// under different inherited properties.
 	HasUse bool
+
+	// idSelectors is set when a stylesheet may match elements by id other
+	// than through a #id token: attribute selectors on id, :target (the URL
+	// fragment picks the element), or an external stylesheet.
+	idSelectors bool
 
 	// HasScript is set when a <script> element or an event handler
 	// attribute (onclick, onload...) exists: code can address any element
@@ -96,6 +102,7 @@ func Analyze(doc *dom.Node) *Refs {
 		case dom.KindProcInst:
 			if n.Name == "xml-stylesheet" {
 				r.HasStylesheet = true
+				r.idSelectors = true
 			}
 			return true
 		case dom.KindElement:
@@ -108,6 +115,9 @@ func Analyze(doc *dom.Node) *Refs {
 			for _, c := range n.Children {
 				for _, m := range cssHashPattern.FindAllSubmatch(c.Raw(), -1) {
 					r.ids[string(m[1])] = true
+				}
+				if css := c.Raw(); bytes.Contains(css, []byte("[id")) || bytes.Contains(css, []byte(":target")) || bytes.Contains(css, []byte("@import")) {
+					r.idSelectors = true
 				}
 			}
 		case "use":
