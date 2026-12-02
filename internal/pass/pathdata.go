@@ -63,17 +63,18 @@ func (c *PathCache) optimize(d string, prec int, noops, collinear bool) (string,
 	cur := d
 	for range 5 {
 		out, emitted := path.OptimizeEmitted(cs, path.Options{Precision: prec, RemoveNoops: noops, MergeCollinear: collinear})
-		if s := string(out); s == cur {
+		// Comparing does not copy out; cur already holds the fixed point's
+		// bytes, so only a round that changes the text pays for a string.
+		if string(out) == cur {
 			// The emitted command list is in hand: measuring the bbox here
 			// costs one walk, and spares the merge pass any re-parsing.
 			box, boxOK := controlBBox(emitted)
-			v := pathCacheVal{s, true, box, boxOK}
+			v := pathCacheVal{cur, true, box, boxOK}
 			c.store(key, v)
-			c.store(pathCacheKey{s, prec, noops, collinear}, v)
-			return s, true
-		} else {
-			cur = s
+			c.store(pathCacheKey{cur, prec, noops, collinear}, v)
+			return cur, true
 		}
+		cur = string(out)
 		cs = emitted
 	}
 	// No fixed point within the bound: leaving the data untouched is the
