@@ -177,7 +177,19 @@ func OptimizePresentation(doc *dom.Node, refs *Refs, prec int) {
 
 // attrNames appends n's attribute names to dst, each once: the accessors
 // act on a name's first occurrence, so a repeated name is handled once.
+// The pairwise check suits the usual handful of attributes; past that a set
+// keeps an element with 100k attributes linear (pairwise took 16 s).
 func attrNames(n *dom.Node, dst []string) []string {
+	if len(n.Attrs) > 16 {
+		seen := make(map[string]bool, len(n.Attrs))
+		for i := range n.Attrs {
+			if name := n.Attrs[i].Name; !seen[name] {
+				seen[name] = true
+				dst = append(dst, name)
+			}
+		}
+		return dst
+	}
 next:
 	for i := range n.Attrs {
 		name := n.Attrs[i].Name

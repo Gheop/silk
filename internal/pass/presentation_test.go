@@ -1,8 +1,10 @@
 package pass
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Gheop/silk/internal/dom"
 )
@@ -303,6 +305,39 @@ func TestBBoxRelativeGeometryStaysExact(t *testing.T) {
 	for _, tc := range cases {
 		if got := runPresentation(t, tc.in, 3); got != tc.want {
 			t.Errorf("presentation(%q)\n got: %q\nwant: %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestPresentationLinearInAttributes(t *testing.T) {
+	// Each element walks its own attribute names, deduplicated; a pairwise
+	// dedup made one element with 100k attributes take 16 s.
+	var sb strings.Builder
+	sb.WriteString(`<svg xmlns="http://www.w3.org/2000/svg"`)
+	for i := range 100000 {
+		fmt.Fprintf(&sb, ` data-a%d="%d"`, i, i)
+	}
+	sb.WriteString(`><path d="M0 0h1"/></svg>`)
+	doc := parse(t, sb.String())
+	start := time.Now()
+	OptimizePresentation(doc, Analyze(doc), 3)
+	if el := time.Since(start); el > 2*time.Second {
+		t.Errorf("100k attributes took %v", el)
+	}
+}
+
+func TestPresentationRepeatedAttribute(t *testing.T) {
+	// The accessors act on a name's first occurrence: a repeated name is
+	// handled once, whether the element has few attributes or many.
+	extra := ""
+	for i := range 20 {
+		extra += fmt.Sprintf(` data-a%d="1"`, i)
+	}
+	for _, more := range []string{"", extra} {
+		in := `<svg xmlns="http://www.w3.org/2000/svg" fill="#000000" fill="black"` + more + `><path d="M0 0h1"/></svg>`
+		got := runPresentation(t, in, 3)
+		if strings.Count(got, "fill=") != 1 {
+			t.Errorf("with %d extra attributes: %s", strings.Count(more, "data-"), got)
 		}
 	}
 }
