@@ -22,6 +22,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	transformPrecision := fs.Int("transform-precision", 0, "decimal places for transform translations; 0 keeps exact values")
 	singlePass := fs.Bool("single-pass", false, "allow at most 4 rounds to reach a stable output instead of 8")
 	keepIDs := fs.Bool("keep-ids", false, "keep editor-generated ids (path1234, g5678) that nothing in the document references")
+	looseRounding := fs.Bool("loose-rounding", false, "let coordinates drop a decimal when the error stays under 0.9 unit of it, like svgo (about twice the error)")
 	if err := fs.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
@@ -50,6 +51,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		TransformPrecision: *transformPrecision,
 		Multipass:          !*singlePass,
 		RemoveGeneratedIDs: !*keepIDs,
+		LooseRounding:      *looseRounding,
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, "silk:", err)

@@ -20,6 +20,13 @@ type Options struct {
 	// dashes); only markers attach to the removed vertices, so the caller
 	// enables this when the path cannot carry markers.
 	MergeCollinear bool
+
+	// LooseRounding lets a number drop its last decimal when the shorter
+	// value stays within 0.9 unit of that decimal of the exact one, as
+	// svgo's strongRound does: up to about twice the half-unit error of
+	// plain rounding. Commands whose precision was raised (tiny vectors,
+	// closing endpoints, arcs) keep plain rounding.
+	LooseRounding bool
 }
 
 // Optimize re-encodes a command list in its shortest safe form.
@@ -236,6 +243,15 @@ func (st *state) num(v float64, prec int) (uint8, float64) {
 	q, rk := roundOnce(v, prec)
 	if st.nn == len(st.nums) {
 		return 0, q
+	}
+	if st.o.LooseRounding && prec == st.prec && prec > 0 && !math.IsNaN(rk) {
+		// The coarser value is a multiple of ten on the same grid, so every
+		// later step (length, encoding, denoted value) stays on prec. The
+		// 0.9 margin keeps values already on the grid where they are: their
+		// distance to the coarser grid is a whole number of units.
+		if q2, rk2 := roundOnce(v, prec-1); !math.IsNaN(rk2) && rk2*10 != rk && math.Abs(q2-v) < 1.8*tolAt(prec) {
+			q, rk = q2, rk2*10
+		}
 	}
 	st.nums[st.nn] = gnum{q: q, rk: rk}
 	st.nn++
@@ -1354,7 +1370,7 @@ func encodeCand(e *emitter, implicit byte, c *cand, prec int, nums *[16]gnum) {
 				e.grid(g, prec) // already rounded: write the grid integer
 				continue
 			}
-			e.number(v, prec)
+			e.number(g.q, prec) // the rounding chosen, which may be coarser than v's
 		default:
 			e.number(v, prec)
 		}

@@ -37,6 +37,13 @@ type Options struct {
 	// Named ids stay. Leave it off when another file or a page may still
 	// link to such an id (sprite.svg#path1234).
 	RemoveGeneratedIDs bool
+
+	// LooseRounding lets a coordinate drop its last decimal when the error
+	// stays under 0.9 unit of that decimal, like svgo's default rounding,
+	// instead of the half unit of plain rounding. Smaller path data, about
+	// twice the geometric error. Arcs, tiny segments and closing points
+	// keep plain rounding. Off by default.
+	LooseRounding bool
 }
 
 // DefaultOptions returns the recommended configuration.
@@ -72,6 +79,7 @@ func Optimize(svg []byte, opts Options) ([]byte, error) {
 		}
 	}
 	cache := pass.NewPathCache()
+	cache.LooseRounding = opts.LooseRounding
 	out, err := optimizeOnce(svg, opts, cache)
 	if err != nil {
 		return nil, err

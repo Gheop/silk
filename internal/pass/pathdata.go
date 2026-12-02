@@ -22,6 +22,10 @@ import (
 type PathCache struct {
 	mu sync.Mutex
 	m  map[pathCacheKey]pathCacheVal
+
+	// LooseRounding is passed to every path optimization. Set it before the
+	// first use: the cached results depend on it.
+	LooseRounding bool
 }
 
 type pathCacheKey struct {
@@ -62,7 +66,7 @@ func (c *PathCache) optimize(d string, prec int, noops, collinear bool) (string,
 	}
 	cur := d
 	for range 5 {
-		out, emitted := path.OptimizeEmitted(cs, path.Options{Precision: prec, RemoveNoops: noops, MergeCollinear: collinear})
+		out, emitted := path.OptimizeEmitted(cs, path.Options{Precision: prec, RemoveNoops: noops, MergeCollinear: collinear, LooseRounding: c.LooseRounding})
 		// Comparing does not copy out; cur already holds the fixed point's
 		// bytes, so only a round that changes the text pays for a string.
 		if string(out) == cur {

@@ -2,6 +2,7 @@ package path
 
 import (
 	"bytes"
+	"fmt"
 	"math"
 	"math/rand/v2"
 	"reflect"
@@ -644,4 +645,65 @@ func TestClosingCurveKeepsItsOwnPrecision(t *testing.T) {
 	if math.Abs(x-sx) > 1e-9 || math.Abs(y-sy) > 1e-9 {
 		t.Errorf("closing curve ends at (%v,%v), start is (%v,%v): %s", x, y, sx, sy, out)
 	}
+}
+
+func TestLooseRounding(t *testing.T) {
+	loose := Options{Precision: 3, LooseRounding: true}
+	// 10.0004 is within 0.9 unit of 10, 12.3456 is not of 12.35 (5.6
+	// units): only the first drops a decimal.
+	if got := opt(t, "M10.0004 12.3456L20 20", loose); got != "M10 12.346 20 20" {
+		t.Errorf("got %s", got)
+	}
+	// Values already on the grid never move: their distance to the coarser
+	// grid is a whole number of units.
+	if got := opt(t, "M10.001 12.341L20 20", loose); got != "M10.001 12.341 20 20" {
+		t.Errorf("on-grid values moved: %s", got)
+	}
+	r := rand.New(rand.NewPCG(7, 11))
+	for range 300 {
+		var b strings.Builder
+		b.WriteString("M0 0")
+		for range 12 {
+			fmt.Fprintf(&b, "C%.6f %.6f %.6f %.6f %.6f %.6f", r.Float64()*200, r.Float64()*200, r.Float64()*200, r.Float64()*200, r.Float64()*200, r.Float64()*200)
+		}
+		d := b.String()
+		cs, _ := Parse([]byte(d))
+		out := opt(t, d, loose)
+		if again := opt(t, out, loose); again != out {
+			t.Fatalf("not idempotent:\n%s\n%s", out, again)
+		}
+		oc, _ := Parse([]byte(out))
+		got, want := absPoints(oc), absPoints(cs)
+		if len(got) != len(want) {
+			t.Fatalf("point count %d, want %d", len(got), len(want))
+		}
+		for i := range got {
+			if math.Abs(got[i]-want[i]) > 0.9e-3+1e-12 {
+				t.Fatalf("point %d off by %g: %s", i, got[i]-want[i], out)
+			}
+		}
+	}
+}
+
+// absPoints lists every absolute coordinate of an M/m and C/c/S/s path.
+func absPoints(cs []Cmd) []float64 {
+	var out []float64
+	var x, y float64
+	for _, c := range cs {
+		rel := c.Op >= 'a'
+		switch c.Op | 0x20 {
+		case 'm', 'c', 's', 'l':
+			for i := 0; i < len(c.Args); i += 2 {
+				px, py := c.Args[i], c.Args[i+1]
+				if rel {
+					px, py = x+px, y+py
+				}
+				out = append(out, px, py)
+				if i+2 == len(c.Args) || c.Op|0x20 == 'm' || c.Op|0x20 == 'l' {
+					x, y = px, py
+				}
+			}
+		}
+	}
+	return out
 }
