@@ -109,7 +109,7 @@ func (m *merger) canMerge(a, b *dom.Node, acc *mergeAcc) (bool, *mergeAcc, strin
 		return false, nil, ""
 	}
 	// Normalization re-parses b's data: it runs last, only for merges that
-	// will actually happen — failed attempts vastly outnumber merges.
+	// will actually happen, as failed attempts vastly outnumber merges.
 	dbNorm, okN := normalizeForJoin(db)
 	if !okN {
 		return false, nil, ""
@@ -452,8 +452,128 @@ func controlBBox(cs []path.Cmd) (bbox, bool) {
 	return bb, true
 }
 
-// walkControlPoints calls add with every absolute point that bounds the
-// geometry: anchors, curve controls, and a square around each arc. subpath
+// splitDepth is how many times walkControlPoints halves a curve before
+// taking its control points: each halving keeps the curve inside their
+// hull and pulls the hull toward it, two levels about as tight as the
+// polygons svgo tests.
+const splitDepth = 2
+
+// addCubic adds the control points of the cubic from (x0, y0), split depth
+// times by de Casteljau, ending with its end point; the start is already in.
+func addCubic(add func(x, y float64), x0, y0, x1, y1, x2, y2, x3, y3 float64, depth int) {
+	if depth == 0 {
+		add(x1, y1)
+		add(x2, y2)
+		add(x3, y3)
+		return
+	}
+	ax, ay := (x0+x1)/2, (y0+y1)/2
+	bx, by := (x1+x2)/2, (y1+y2)/2
+	cx, cy := (x2+x3)/2, (y2+y3)/2
+	dx, dy := (ax+bx)/2, (ay+by)/2
+	ex, ey := (bx+cx)/2, (by+cy)/2
+	mx, my := (dx+ex)/2, (dy+ey)/2
+	addCubic(add, x0, y0, ax, ay, dx, dy, mx, my, depth-1)
+	addCubic(add, mx, my, ex, ey, cx, cy, x3, y3, depth-1)
+}
+
+// addQuad is addCubic for a quadratic.
+func addQuad(add func(x, y float64), x0, y0, qx, qy, x2, y2 float64, depth int) {
+	if depth == 0 {
+		add(qx, qy)
+		add(x2, y2)
+		return
+	}
+	ax, ay := (x0+qx)/2, (y0+qy)/2
+	bx, by := (qx+x2)/2, (qy+y2)/2
+	mx, my := (ax+bx)/2, (ay+by)/2
+	addQuad(add, x0, y0, ax, ay, mx, my, depth-1)
+	addQuad(add, mx, my, bx, by, x2, y2, depth-1)
+}
+
+// addArc adds points whose hull holds the elliptical arc from (x0, y0) to
+// (x, y), ending with (x, y): the arc is cut into pieces of at most 45
+// degrees, and each piece lies in the triangle its ends make with the
+// meeting point of its end tangents. It reports false, adding nothing,
+// when the numbers do not allow the center parametrization.
+func addArc(add func(x, y float64), x0, y0, rx, ry, rotDeg float64, large, sweep bool, x, y float64) bool {
+	if x0 == x && y0 == y {
+		return true // an arc to its own start draws nothing
+	}
+	if rx == 0 || ry == 0 {
+		add(x, y) // a straight line, per the spec
+		return true
+	}
+	e, ok := arcCenter(x0, y0, rx, ry, rotDeg, large, sweep, x, y)
+	if !ok {
+		return false
+	}
+	n := math.Ceil(math.Abs(e.delta) / (math.Pi / 4))
+	step := e.delta / n
+	reach := 1 / math.Cos(step/2)
+	for i := range int(n) {
+		t0 := e.theta + float64(i)*step
+		add(e.at(t0+step/2, reach))
+		if i == int(n)-1 {
+			add(x, y)
+		} else {
+			add(e.at(t0+step, 1))
+		}
+	}
+	return true
+}
+
+// arcEllipse is an arc in center form: the ellipse, its start angle and
+// signed sweep.
+type arcEllipse struct {
+	cx, cy, rx, ry, sinPhi, cosPhi, theta, delta float64
+}
+
+// at returns the ellipse point at parameter t, scaled by s from the center.
+func (e *arcEllipse) at(t, s float64) (float64, float64) {
+	sn, cs := math.Sincos(t)
+	ex, ey := e.rx*s*cs, e.ry*s*sn
+	return e.cx + e.cosPhi*ex - e.sinPhi*ey, e.cy + e.sinPhi*ex + e.cosPhi*ey
+}
+
+// arcCenter converts an endpoint arc with nonzero radii to center form,
+// SVG 1.1 appendix F.6.5, scaling radii that cannot reach.
+func arcCenter(x0, y0, rx, ry, rotDeg float64, large, sweep bool, x, y float64) (arcEllipse, bool) {
+	rx, ry = math.Abs(rx), math.Abs(ry)
+	sinPhi, cosPhi := math.Sincos(rotDeg * math.Pi / 180)
+	hx, hy := (x0-x)/2, (y0-y)/2
+	x1 := cosPhi*hx + sinPhi*hy
+	y1 := -sinPhi*hx + cosPhi*hy
+	if l := x1*x1/(rx*rx) + y1*y1/(ry*ry); l > 1 {
+		rx, ry = rx*math.Sqrt(l), ry*math.Sqrt(l)
+	}
+	num := rx*rx*ry*ry - rx*rx*y1*y1 - ry*ry*x1*x1
+	den := rx*rx*y1*y1 + ry*ry*x1*x1
+	coef := math.Sqrt(max(0, num/den))
+	if large == sweep {
+		coef = -coef
+	}
+	cxp, cyp := coef*rx*y1/ry, -coef*ry*x1/rx
+	e := arcEllipse{
+		cx: cosPhi*cxp - sinPhi*cyp + (x0+x)/2, cy: sinPhi*cxp + cosPhi*cyp + (y0+y)/2,
+		rx: rx, ry: ry, sinPhi: sinPhi, cosPhi: cosPhi,
+	}
+	ux, uy := (x1-cxp)/rx, (y1-cyp)/ry
+	vx, vy := (-x1-cxp)/rx, (-y1-cyp)/ry
+	e.theta = math.Atan2(uy, ux)
+	e.delta = math.Atan2(ux*vy-uy*vx, ux*vx+uy*vy)
+	if sweep && e.delta < 0 {
+		e.delta += 2 * math.Pi
+	} else if !sweep && e.delta > 0 {
+		e.delta -= 2 * math.Pi
+	}
+	sum := e.cx + e.cy + e.rx + e.ry + e.theta + e.delta
+	return e, !math.IsNaN(sum) && !math.IsInf(sum, 0) && e.delta != 0
+}
+
+// walkControlPoints calls add with absolute points that bound the
+// geometry: anchors, the controls of split curves, and points around
+// each arc. subpath
 // runs before each moveto, so a caller can split the points by subpath; the
 // curves of a subpath lie in the convex hull of its points.
 func walkControlPoints(cs []path.Cmd, add func(x, y float64), subpath func()) {
@@ -497,26 +617,27 @@ func walkControlPoints(cs []path.Cmd, add func(x, y float64), subpath func()) {
 			}
 			add(cx, cy)
 		case 'c':
-			add(ax(c.Args[0]), ay(c.Args[1]))
+			c1x, c1y := ax(c.Args[0]), ay(c.Args[1])
 			c2x, c2y = ax(c.Args[2]), ay(c.Args[3])
-			add(c2x, c2y)
-			cx, cy = ax(c.Args[4]), ay(c.Args[5])
-			add(cx, cy)
+			x, y := ax(c.Args[4]), ay(c.Args[5])
+			addCubic(add, cx, cy, c1x, c1y, c2x, c2y, x, y, splitDepth)
+			cx, cy = x, y
 			wasC = true
 		case 's':
+			c1x, c1y := cx, cy
 			if prevC {
-				add(2*cx-c2x, 2*cy-c2y)
+				c1x, c1y = 2*cx-c2x, 2*cy-c2y
 			}
 			c2x, c2y = ax(c.Args[0]), ay(c.Args[1])
-			add(c2x, c2y)
-			cx, cy = ax(c.Args[2]), ay(c.Args[3])
-			add(cx, cy)
+			x, y := ax(c.Args[2]), ay(c.Args[3])
+			addCubic(add, cx, cy, c1x, c1y, c2x, c2y, x, y, splitDepth)
+			cx, cy = x, y
 			wasC = true
 		case 'q':
 			qcx, qcy = ax(c.Args[0]), ay(c.Args[1])
-			add(qcx, qcy)
-			cx, cy = ax(c.Args[2]), ay(c.Args[3])
-			add(cx, cy)
+			x, y := ax(c.Args[2]), ay(c.Args[3])
+			addQuad(add, cx, cy, qcx, qcy, x, y, splitDepth)
+			cx, cy = x, y
 			wasQ = true
 		case 't':
 			if prevQ {
@@ -524,18 +645,21 @@ func walkControlPoints(cs []path.Cmd, add func(x, y float64), subpath func()) {
 			} else {
 				qcx, qcy = cx, cy
 			}
-			add(qcx, qcy)
-			cx, cy = ax(c.Args[0]), ay(c.Args[1])
-			add(cx, cy)
+			x, y := ax(c.Args[0]), ay(c.Args[1])
+			addQuad(add, cx, cy, qcx, qcy, x, y, splitDepth)
+			cx, cy = x, y
 			wasQ = true
 		case 'a':
-			r := 2*max(math.Abs(c.Args[0]), math.Abs(c.Args[1])) +
-				math.Hypot(ax(c.Args[5])-cx, ay(c.Args[6])-cy)
-			add(cx-r, cy-r)
-			add(cx+r, cy+r)
-			cx, cy = ax(c.Args[5]), ay(c.Args[6])
-			add(cx+r, cy+r)
-			add(cx-r, cy-r)
+			x, y := ax(c.Args[5]), ay(c.Args[6])
+			if !addArc(add, cx, cy, c.Args[0], c.Args[1], c.Args[2], c.Args[3] != 0, c.Args[4] != 0, x, y) {
+				// A square around both ends that any radius scaling fits in.
+				r := 2*max(math.Abs(c.Args[0]), math.Abs(c.Args[1])) + math.Hypot(x-cx, y-cy)
+				add(cx-r, cy-r)
+				add(cx+r, cy+r)
+				add(x+r, y+r)
+				add(x-r, y-r)
+			}
+			cx, cy = x, y
 		}
 		prevC, prevQ = wasC, wasQ
 	}

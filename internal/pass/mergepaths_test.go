@@ -1,6 +1,7 @@
 package pass
 
 import (
+	"math"
 	"testing"
 
 	"github.com/Gheop/silk/internal/dom"
@@ -174,4 +175,65 @@ func TestHullsApart(t *testing.T) {
 	if !hullsApart(seg, convexHull([]point{{6, 4}}), 0) || hullsApart(seg, convexHull([]point{{5, 5}}), 0) {
 		t.Error("point against a diagonal segment misjudged")
 	}
+}
+
+func TestAddArcHoldsTheArc(t *testing.T) {
+	// A half circle from (0,0) to (2,0) drawn clockwise on screen (sweep 1)
+	// bulges up to (1,-1); the other sweep bulges down.
+	for _, c := range []struct {
+		sweep      bool
+		wantY, bad float64
+	}{{true, -1, 0.5}, {false, 1, -0.5}} {
+		var pts []point
+		if !addArc(func(x, y float64) { pts = append(pts, point{x, y}) }, 0, 0, 1, 1, 0, false, c.sweep, 2, 0) {
+			t.Fatal("arc refused")
+		}
+		h := convexHull(append(pts, point{0, 0}))
+		if !hullContains(h, point{1, c.wantY}) || hullContains(h, point{1, c.bad}) {
+			t.Errorf("sweep %v: hull %v misses the bulge", c.sweep, h.pts)
+		}
+	}
+	// Points of rotated elliptical arcs, scaled up or not, stay inside;
+	// the center form honours the flags and passes through both ends.
+	for _, r := range []float64{1, 4} {
+		for _, large := range []bool{false, true} {
+			for _, sweep := range []bool{false, true} {
+				x0, y0, x, y := 3.0, 1.0, -2.0, 4.0
+				e, ok := arcCenter(x0, y0, 2*r, r, 30, large, sweep, x, y)
+				if !ok {
+					t.Fatal("center refused")
+				}
+				if sx, sy := e.at(e.theta, 1); math.Hypot(sx-x0, sy-y0) > 1e-9 {
+					t.Errorf("start (%v, %v)", sx, sy)
+				}
+				if ex, ey := e.at(e.theta+e.delta, 1); math.Hypot(ex-x, ey-y) > 1e-9 {
+					t.Errorf("end (%v, %v)", ex, ey)
+				}
+				if (math.Abs(e.delta) > math.Pi) != large && r == 4 || (e.delta > 0) != sweep {
+					t.Errorf("r %v large %v sweep %v: delta %v", r, large, sweep, e.delta)
+				}
+				var pts []point
+				addArc(func(x, y float64) { pts = append(pts, point{x, y}) }, x0, y0, 2*r, r, 30, large, sweep, x, y)
+				h := convexHull(append(pts, point{x0, y0}))
+				for k := 0; k <= 200; k++ {
+					px, py := e.at(e.theta+e.delta*float64(k)/200, 1)
+					if !hullContains(h, point{px, py}) {
+						t.Errorf("r %v large %v sweep %v: (%v, %v) outside", r, large, sweep, px, py)
+						break
+					}
+				}
+			}
+		}
+	}
+}
+
+func hullContains(h hull, p point) bool {
+	n := len(h.pts)
+	for i := range n {
+		a, b := h.pts[i], h.pts[(i+1)%n]
+		if (b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x) < -1e-9 {
+			return false
+		}
+	}
+	return true
 }
