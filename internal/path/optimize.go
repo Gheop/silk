@@ -693,7 +693,8 @@ func (st *state) endpointFor(x, y float64) endpoint {
 	// Relative input returns to its start through a float sum: a residue at
 	// the scale of float noise is a closed subpath, not a closing vector
 	// whose direction would need twelve decimals.
-	if noise := 1e-12 * max(1, math.Abs(x), math.Abs(y)); math.Abs(gx) <= noise && math.Abs(gy) <= noise {
+	if noise := 1e-12 * max(1, math.Abs(x), math.Abs(y)); gx == 0 && gy == 0 ||
+		st.prec >= 0 && math.Abs(gx) <= noise && math.Abs(gy) <= noise {
 		// A perfectly closed subpath: land exactly on the emitted start.
 		// Both ends already sit on a decimal grid, so the finer of their
 		// grids reproduces the start digit for digit; the controls of a
@@ -720,6 +721,26 @@ func (st *state) command(c Cmd) {
 		}
 		return c.Args[i]
 	}
+	// With rounding on, the last point before a close that returns to the
+	// subpath start through a float sum is the start. Snapping it, and any control on it,
+	// here keeps every later comparison (closing endpoint, degenerate
+	// handles) identical whether the input was relative or absolute: the
+	// pipeline's fixed point depends on the same choice on both forms.
+	snap := func(p []float64) {
+		n := len(p)
+		ex, ey := p[n-2], p[n-1]
+		if !st.nextClose || st.o.RemoveNoops || st.prec < 0 || ex == st.sx && ey == st.sy {
+			return
+		}
+		if noise := 1e-12 * max(1, math.Abs(ex), math.Abs(ey)); math.Abs(st.sx-ex) > noise || math.Abs(st.sy-ey) > noise {
+			return
+		}
+		for i := 0; i < n; i += 2 {
+			if p[i] == ex && p[i+1] == ey {
+				p[i], p[i+1] = st.sx, st.sy
+			}
+		}
+	}
 	switch c.Op | 0x20 {
 	case 'm':
 		x, y := ax(0), ay(1)
@@ -738,7 +759,9 @@ func (st *state) command(c Cmd) {
 	case 'z':
 		st.closePath()
 	case 'l':
-		st.lineTo(ax(0), ay(1))
+		p := [2]float64{ax(0), ay(1)}
+		snap(p[:])
+		st.lineTo(p[0], p[1])
 	case 'h':
 		if rel {
 			st.lineTo(st.cx+c.Args[0], st.cy)
@@ -752,15 +775,25 @@ func (st *state) command(c Cmd) {
 			st.lineTo(st.cx, c.Args[0])
 		}
 	case 'c':
-		st.cubicTo(ax(0), ay(1), ax(2), ay(3), ax(4), ay(5), false)
+		p := [6]float64{ax(0), ay(1), ax(2), ay(3), ax(4), ay(5)}
+		snap(p[:])
+		st.cubicTo(p[0], p[1], p[2], p[3], p[4], p[5], false)
 	case 's':
-		st.cubicTo(0, 0, ax(0), ay(1), ax(2), ay(3), true)
+		p := [4]float64{ax(0), ay(1), ax(2), ay(3)}
+		snap(p[:])
+		st.cubicTo(0, 0, p[0], p[1], p[2], p[3], true)
 	case 'q':
-		st.quadTo(ax(0), ay(1), ax(2), ay(3), false)
+		p := [4]float64{ax(0), ay(1), ax(2), ay(3)}
+		snap(p[:])
+		st.quadTo(p[0], p[1], p[2], p[3], false)
 	case 't':
-		st.quadTo(0, 0, ax(0), ay(1), true)
+		p := [2]float64{ax(0), ay(1)}
+		snap(p[:])
+		st.quadTo(0, 0, p[0], p[1], true)
 	case 'a':
-		st.arcTo(c.Args[0], c.Args[1], c.Args[2], c.Args[3], c.Args[4], ax(5), ay(6))
+		p := [2]float64{ax(5), ay(6)}
+		snap(p[:])
+		st.arcTo(c.Args[0], c.Args[1], c.Args[2], c.Args[3], c.Args[4], p[0], p[1])
 	}
 }
 

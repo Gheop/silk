@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -706,4 +707,26 @@ func absPoints(cs []Cmd) []float64 {
 		}
 	}
 	return out
+}
+
+func TestClosingPointStableAcrossForms(t *testing.T) {
+	// A closing curve whose relative endpoint returns to the start only up
+	// to float noise used to alternate between a short relative and a long
+	// absolute encoding from one round to the next, so the pipeline never
+	// reached a fixed point and kept the input.
+	d, err := os.ReadFile("testdata/closing-noise.txt") // a map outline from the stress corpus
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := Options{Precision: 3}
+	out := opt(t, string(d), o)
+	for i := range 4 {
+		next := opt(t, out, o)
+		if next == out {
+			return
+		}
+		t.Logf("round %d: %s", i, next)
+		out = next
+	}
+	t.Errorf("no fixed point: %s", out)
 }
