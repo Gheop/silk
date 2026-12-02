@@ -29,10 +29,17 @@ type PathCache struct {
 }
 
 type pathCacheKey struct {
-	d         string
+	d string
+	pathMode
+}
+
+// pathMode is how one path element's data may be rewritten: its precision
+// and which geometry-changing steps its rendering context allows.
+type pathMode struct {
 	prec      int
 	noops     bool
 	collinear bool
+	round     bool
 }
 
 type pathCacheVal struct {
@@ -51,8 +58,8 @@ func NewPathCache() *PathCache {
 // changes nothing. ok is false when the path data does not parse. Both the
 // input and the fixed point are cached, which makes the global pipeline
 // iterations nearly free.
-func (c *PathCache) optimize(d string, prec int, noops, collinear bool) (string, bool) {
-	key := pathCacheKey{d, prec, noops, collinear}
+func (c *PathCache) optimize(d string, m pathMode) (string, bool) {
+	key := pathCacheKey{d, m}
 	c.mu.Lock()
 	v, hit := c.m[key]
 	c.mu.Unlock()
@@ -66,7 +73,7 @@ func (c *PathCache) optimize(d string, prec int, noops, collinear bool) (string,
 	}
 	cur := d
 	for range 5 {
-		out, emitted := path.OptimizeEmitted(cs, path.Options{Precision: prec, RemoveNoops: noops, MergeCollinear: collinear, LooseRounding: c.LooseRounding})
+		out, emitted := path.OptimizeEmitted(cs, path.Options{Precision: m.prec, RemoveNoops: m.noops, MergeCollinear: m.collinear, RoundStroke: m.round, LooseRounding: c.LooseRounding})
 		// Comparing does not copy out; cur already holds the fixed point's
 		// bytes, so only a round that changes the text pays for a string.
 		if string(out) == cur {
@@ -75,7 +82,7 @@ func (c *PathCache) optimize(d string, prec int, noops, collinear bool) (string,
 			box, boxOK := controlBBox(emitted)
 			v := pathCacheVal{cur, true, box, boxOK}
 			c.store(key, v)
-			c.store(pathCacheKey{cur, prec, noops, collinear}, v)
+			c.store(pathCacheKey{cur, m}, v)
 			return cur, true
 		}
 		cur = string(out)
@@ -90,10 +97,10 @@ func (c *PathCache) optimize(d string, prec int, noops, collinear bool) (string,
 
 // emittedBBox returns the control bbox of the geometry the path pass emits
 // for d, computing (and caching) it on demand.
-func (c *PathCache) emittedBBox(d string, prec int, noops, collinear bool) (bbox, bool) {
-	c.optimize(d, prec, noops, collinear)
+func (c *PathCache) emittedBBox(d string, m pathMode) (bbox, bool) {
+	c.optimize(d, m)
 	c.mu.Lock()
-	v := c.m[pathCacheKey{d, prec, noops, collinear}]
+	v := c.m[pathCacheKey{d, m}]
 	c.mu.Unlock()
 	return v.box, v.ok && v.boxOK
 }
@@ -119,8 +126,7 @@ func PrewarmPaths(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
 		if !ok {
 			return true
 		}
-		p, noops, collinear := pathOptions(refs, n, prec, docSafe)
-		key := pathCacheKey{d, p, noops, collinear}
+		key := pathCacheKey{d, pathOptions(refs, n, prec, docSafe)}
 		if !seen[key] {
 			seen[key] = true
 			jobs = append(jobs, key)
@@ -134,7 +140,7 @@ func PrewarmPaths(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
 // more than one.
 func (c *PathCache) optimizeAll(jobs []pathCacheKey) {
 	parallelFor(len(jobs), func(i int) {
-		c.optimize(jobs[i].d, jobs[i].prec, jobs[i].noops, jobs[i].collinear)
+		c.optimize(jobs[i].d, jobs[i].pathMode)
 	})
 }
 
@@ -175,14 +181,14 @@ var pathDataElements = map[string]bool{
 }
 
 // pathOptions resolves the effective options for one path element.
-func pathOptions(refs *Refs, n *dom.Node, prec int, docSafe bool) (p int, noops, collinear bool) {
+func pathOptions(refs *Refs, n *dom.Node, prec int, docSafe bool) pathMode {
 	if localName(n.Name) != "path" {
-		return prec, false, false
+		return pathMode{prec: prec}
 	}
 	if prec >= 0 {
 		bump, ok := scaleBump(n)
 		if !ok {
-			return -1, false, false // unbounded amplification: keep exact
+			return pathMode{prec: -1} // unbounded amplification: keep exact
 		}
 		prec = min(prec+bump, 8)
 	}
@@ -191,7 +197,7 @@ func pathOptions(refs *Refs, n *dom.Node, prec int, docSafe bool) (p int, noops,
 		// whose length can be smaller than the rounding residual of the
 		// shared vertex: no finite precision bounds the rotation, so paths
 		// that concretely carry markers keep exact coordinates.
-		return -1, false, false
+		return pathMode{prec: -1}
 	}
 	if !dashSafeElement(refs, n) && prec >= 0 {
 		prec = min(prec+dashBump(n), 10)
@@ -201,9 +207,19 @@ func pathOptions(refs *Refs, n *dom.Node, prec int, docSafe bool) (p int, noops,
 		// removal and vertex merging (which can change the tight bbox) stay
 		// off; plain coordinate rounding measures within tolerance even
 		// through feTurbulence on the corpus. The same holds for dashes.
-		return prec, false, false
+		// Under a filter a round stroke still moves with the path; dashes
+		// cut it at points that depend on the path length.
+		if !dashSafeElement(refs, n) {
+			return pathMode{prec: prec}
+		}
+		return pathMode{prec: prec, round: docSafe && roundStrokeElement(n)}
 	}
-	return prec, docSafe && noopSafeElement(n), docSafe && markerSafeElement(refs, n)
+	return pathMode{
+		prec:      prec,
+		noops:     docSafe && noopSafeElement(n),
+		collinear: docSafe && markerSafeElement(refs, n),
+		round:     docSafe && roundStrokeElement(n),
+	}
 }
 
 // scaleBump returns the extra decimals the element's cumulative transform
@@ -352,8 +368,7 @@ func OptimizePaths(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
 		if !ok {
 			return true
 		}
-		p, noops, collinear := pathOptions(refs, n, prec, docSafe)
-		out, ok := cache.optimize(d, p, noops, collinear)
+		out, ok := cache.optimize(d, pathOptions(refs, n, prec, docSafe))
 		// An empty result is only valid when the input path was itself
 		// empty of any drawing.
 		if ok && len(out) > 0 && len(out) < len(d) {
@@ -444,6 +459,35 @@ func noopSafeElement(n *dom.Node) bool {
 		}
 	}
 	return true
+}
+
+// roundStrokeElement reports whether the element's stroke, if any, has
+// round joins and round caps, both set as attributes on it or an ancestor.
+// A style attribute that mentions them stands the check down; the caller
+// rules out stylesheets and <use>, through which other values could apply.
+func roundStrokeElement(n *dom.Node) bool {
+	var join, linecap string
+	for e := n; e != nil && e.Kind == dom.KindElement; e = e.Parent {
+		if v, ok := e.AttrValue("style"); e.HasAttr("style") && (!ok || strings.Contains(v, "stroke-line")) {
+			return false
+		}
+		for _, p := range [...]struct {
+			name string
+			val  *string
+		}{{"stroke-linejoin", &join}, {"stroke-linecap", &linecap}} {
+			if *p.val != "" {
+				continue
+			}
+			if v, ok := e.AttrValue(p.name); ok {
+				if v = strings.TrimSpace(v); v != "inherit" {
+					*p.val = v
+				}
+			} else if e.HasAttr(p.name) {
+				return false
+			}
+		}
+	}
+	return join == "round" && linecap == "round"
 }
 
 // viewportScale returns the larger of width/viewBox-width and

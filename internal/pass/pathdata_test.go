@@ -33,6 +33,37 @@ func TestMarkerPathsKeepExactCoordinates(t *testing.T) {
 	}
 }
 
+func TestRoundStrokeResolution(t *testing.T) {
+	// A tiny segment drops its escalated precision only when the stroke is
+	// round at joins and caps, resolved through ancestors and inherit, and
+	// never when a style attribute, a stylesheet or a <use> could set them.
+	// The miter limit keeps the thin-stroke slack out of the way.
+	const d = `stroke-width="9" d="M0 0L10 10L10.0123456 10.0234567L20 0"`
+	cases := []struct {
+		name, svg string
+		round     bool
+	}{
+		{"own attributes", `<svg><path stroke="red" stroke-linejoin="round" stroke-linecap="round" ` + d + `/></svg>`, true},
+		{"inherited", `<svg><g stroke-linejoin="round" stroke-linecap="round"><path stroke="red" stroke-linecap="inherit" ` + d + `/></g></svg>`, true},
+		{"butt caps", `<svg><path stroke="red" stroke-linejoin="round" ` + d + `/></svg>`, false},
+		{"miter joins", `<svg><g stroke-linejoin="round"><path stroke="red" stroke-linejoin="miter" stroke-linecap="round" ` + d + `/></g></svg>`, false},
+		{"style attribute", `<svg><g style="stroke-linejoin:miter"><path stroke="red" stroke-linejoin="round" stroke-linecap="round" ` + d + `/></g></svg>`, false},
+		{"stylesheet", `<svg><style>path{stroke-linejoin:miter}</style><path stroke="red" stroke-linejoin="round" stroke-linecap="round" ` + d + `/></svg>`, false},
+		{"use", `<svg><path id="p" stroke="red" stroke-linejoin="round" stroke-linecap="round" ` + d + `/><use href="#p"/></svg>`, false},
+		{"dashes", `<svg><path stroke="red" stroke-dasharray="2" stroke-linejoin="round" stroke-linecap="round" ` + d + `/></svg>`, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			doc := parse(t, c.svg)
+			OptimizePaths(doc, Analyze(doc), 3, NewPathCache())
+			out := string(dom.Serialize(doc))
+			if relaxed := strings.Contains(out, ".012.023"); relaxed != c.round {
+				t.Errorf("round=%v, got %s", c.round, out)
+			}
+		})
+	}
+}
+
 func TestDashedPathsPrecisionFollowsSubpathLength(t *testing.T) {
 	// Dash phase integrates subpath length, and the pattern restarts at
 	// every subpath: the extra decimals follow the longest subpath.

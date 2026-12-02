@@ -46,17 +46,17 @@ func FoldTranslates(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
 		f.after = f.before
 		f.after.d = string(path.Serialize(nil, cs, -1))
 		f.shifted = true
-		cache.optimize(f.after.d, f.after.prec, f.after.noops, f.after.collinear)
+		cache.optimize(f.after.d, f.after.pathMode)
 	})
 	for _, f := range folds {
 		if !f.shifted {
 			continue
 		}
-		before, ok := cache.optimize(f.before.d, f.before.prec, f.before.noops, f.before.collinear)
+		before, ok := cache.optimize(f.before.d, f.before.pathMode)
 		if !ok {
 			continue
 		}
-		after, ok := cache.optimize(f.after.d, f.after.prec, f.after.noops, f.after.collinear)
+		after, ok := cache.optimize(f.after.d, f.after.pathMode)
 		if !ok || len(after) >= len(before)+len(f.transform)+len(` transform=""`) {
 			continue
 		}
@@ -110,8 +110,8 @@ func foldCandidate(n *dom.Node, refs *Refs, prec int, docSafe bool) (fold, bool)
 	if err != nil || !m.finite() || m.a != 1 || m.b != 0 || m.c != 0 || m.d != 1 {
 		return fold{}, false
 	}
-	p, noops, collinear := pathOptions(refs, n, prec, docSafe)
-	if p < 0 || quantizeTo(m.e, p) != m.e || quantizeTo(m.f, p) != m.f {
+	mode := pathOptions(refs, n, prec, docSafe)
+	if p := mode.prec; p < 0 || quantizeTo(m.e, p) != m.e || quantizeTo(m.f, p) != m.f {
 		// The offset must sit on the coordinate grid: then rounding a
 		// shifted coordinate equals shifting the rounded one, and the
 		// emitted geometry is the one the transform drew. An offset with
@@ -124,7 +124,7 @@ func foldCandidate(n *dom.Node, refs *Refs, prec int, docSafe bool) (fold, bool)
 		transform: tv,
 		dx:        m.e,
 		dy:        m.f,
-		before:    pathCacheKey{d, p, noops, collinear},
+		before:    pathCacheKey{d, mode},
 	}, true
 }
 

@@ -103,15 +103,15 @@ func (m *merger) canMerge(a, b *dom.Node, acc *bbox) (bool, *bbox, string) {
 	if !ok {
 		return false, nil, ""
 	}
-	pA, noopsA, colA := pathOptions(m.refs, a, m.prec, m.docSafe)
-	pB, noopsB, colB := pathOptions(m.refs, b, m.prec, m.docSafe)
+	modeA := pathOptions(m.refs, a, m.prec, m.docSafe)
+	modeB := pathOptions(m.refs, b, m.prec, m.docSafe)
 	ba := acc
 	if ba == nil {
-		if box, bok := m.cache.emittedBBox(da, pA, noopsA, colA); bok {
+		if box, bok := m.cache.emittedBBox(da, modeA); bok {
 			ba = &box
 		}
 	}
-	bb, okBB := m.cache.emittedBBox(db, pB, noopsB, colB)
+	bb, okBB := m.cache.emittedBBox(db, modeB)
 	if ba == nil || !okBB || !disjoint(*ba, bb, inflate) {
 		return false, nil, ""
 	}

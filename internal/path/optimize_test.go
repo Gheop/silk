@@ -388,6 +388,19 @@ func TestNoFlattenOfDegenerateHandlesWhenStrokable(t *testing.T) {
 	}
 }
 
+func TestRoundStrokeRelaxesTinyLinesOnly(t *testing.T) {
+	// A tiny segment keeps its escalated precision under a miter stroke
+	// and drops it under a round one; a tiny curve keeps it under both.
+	line := "M0 0L10 10L10.0123456 10.0234567L20 0"
+	if got, want := opt(t, line, Options{Precision: 3, RoundStroke: true}), "M0 0l10 10 .012.023L20 0"; got != want {
+		t.Errorf("round line: got %s, want %s", got, want)
+	}
+	curve := "M0 0L10 10C10.0051234 10.0123456 10.0123456 10.0234567 10.0234567 10.0123456L20 0"
+	if a, b := opt(t, curve, Options{Precision: 3}), opt(t, curve, Options{Precision: 3, RoundStroke: true}); a != b {
+		t.Errorf("round stroke changed a tiny curve: %s vs %s", a, b)
+	}
+}
+
 func TestEndpointPrecisionFollowsNextTangent(t *testing.T) {
 	// The next command's start tangent is derived from this endpoint as
 	// emitted; a residual comparable to a tiny tangent rotates it (huge

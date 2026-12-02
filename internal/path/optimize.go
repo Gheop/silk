@@ -1,6 +1,9 @@
 package path
 
-import "math"
+import (
+	"math"
+	"strings"
+)
 
 // Options controls path-data optimization.
 type Options struct {
@@ -20,6 +23,14 @@ type Options struct {
 	// dashes); only markers attach to the removed vertices, so the caller
 	// enables this when the path cannot carry markers.
 	MergeCollinear bool
+
+	// RoundStroke stands the tiny-segment precision escalation down for
+	// straight segments: the caller found round joins, round caps, no
+	// dashes and no markers. Such a segment strokes as a rectangle and two
+	// discs, which move with its endpoints whatever its direction. Curves
+	// keep the escalation: renderers offset them along their normals,
+	// which a tiny tight curve swings through whole pixels.
+	RoundStroke bool
 
 	// LooseRounding lets a number drop its last decimal when the shorter
 	// value stays within 0.9 unit of that decimal of the exact one, as
@@ -87,6 +98,7 @@ func run(cs []Cmd, o Options, collect bool) ([]byte, []Cmd) {
 		// change that curve's reflected control point.
 		st.nextRefl = i+1 < len(cs) && isSmooth(cs[i+1].Op)
 		st.nextClose = i+1 < len(cs) && (cs[i+1].Op|0x20) == 'z'
+		st.nextLine = i+1 < len(cs) && strings.IndexByte("lhv", cs[i+1].Op|0x20) >= 0
 		st.nextVX, st.nextVY, st.nextVOK = 0, 0, false
 		if i+1 < len(cs) {
 			v := vt.next(cs[i+1])
@@ -223,6 +235,7 @@ type state struct {
 	open       bool // something was drawn since the last moveto/closepath
 	nextRefl   bool
 	nextClose  bool
+	nextLine   bool // the next command is a straight segment
 	// absOnly restricts the next emitted command to its absolute forms:
 	// the point closing a stroked subpath, which a consumer summing
 	// relative offsets in float32 would land an ulp off the start.
@@ -291,6 +304,15 @@ func (st *state) dirPrec(vecs ...float64) int {
 		return st.prec
 	}
 	return localPrec(st.prec, vecs...)
+}
+
+// linePrec is dirPrec for a straight segment, which a round stroke draws
+// the same whatever its direction.
+func (st *state) linePrec(vx, vy float64) int {
+	if st.o.RoundStroke {
+		return st.prec
+	}
+	return st.dirPrec(vx, vy)
 }
 
 // gridPrec returns the fewest decimals, from prec up to 12, that write every
@@ -672,7 +694,7 @@ func (et endpoint) withMin(lp int) int {
 // the residual's direction error is under a degree, which no join, marker
 // or dash renders at the tolerances the gate measures.
 func (st *state) lookaheadPrec() int {
-	if !st.nextVOK || st.o.RemoveNoops {
+	if !st.nextVOK || st.o.RemoveNoops || st.o.RoundStroke && st.nextLine {
 		return -1
 	}
 	if m := max(math.Abs(st.nextVX), math.Abs(st.nextVY)); m == 0 || m >= 0.05 {
@@ -885,7 +907,7 @@ func (st *state) lineTo(x, y float64) {
 	}
 	st.flushPending()
 	et := st.endpointFor(x, y)
-	lp := et.withMin(st.dirPrec(et.x-st.ecx, et.y-st.ecy))
+	lp := et.withMin(st.linePrec(et.x-st.ecx, et.y-st.ecy))
 	tl := tolAt(lp)
 	st.nn = 0
 	ix, qx := st.num(et.x, lp)
@@ -948,7 +970,9 @@ func (st *state) cubicTo(c1x, c1y, c2x, c2y, x, y float64, isSmoothIn bool) {
 	// or an endpoint handle is degenerate on a possibly stroked path: a
 	// control on its anchor makes the endpoint tangent vanish, which
 	// renderers join differently than the line's sharp angle (a miter at
-	// full stroke width where the input drew none).
+	// full stroke width where the input drew none). Even a curve whose
+	// controls all sit on its anchors stays: resvg and Chrome stroke it a
+	// little off the line, and orient a marker at its end differently.
 	degenerateHandle := (c1x == st.cx && c1y == st.cy) || (c2x == x && c2y == y)
 	if !st.nextRefl && (st.o.RemoveNoops || !degenerateHandle) &&
 		withinChordTube(c1x, c1y, st.cx, st.cy, x, y, st.tol) &&
