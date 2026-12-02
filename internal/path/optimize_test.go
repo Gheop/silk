@@ -633,6 +633,8 @@ func TestClosingCurveKeepsItsOwnPrecision(t *testing.T) {
 			sx, sy = x, y
 		case 'c':
 			x, y = x+c.Args[4], y+c.Args[5]
+		case 'C':
+			x, y = c.Args[4], c.Args[5]
 		case 'h':
 			x += c.Args[0]
 		case 'H':
@@ -729,4 +731,85 @@ func TestClosingPointStableAcrossForms(t *testing.T) {
 		out = next
 	}
 	t.Errorf("no fixed point: %s", out)
+}
+
+func TestStrokedClosingLandsInFloat32(t *testing.T) {
+	// Chrome sums relative offsets in float32. On this logo outline (an
+	// Inkscape export, stroke width 10, miter joins) the relative closing
+	// curve stopped an ulp off the start, and the stray closing segment's
+	// joins drew a spike. Whatever form the closing command takes, its
+	// float32 end must be the start.
+	in, err := os.ReadFile("testdata/closing-float32.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := opt(t, strings.TrimSpace(string(in)), Options{Precision: 3})
+	assertFloat32Closes(t, out)
+}
+
+func TestSubFloat32GapCloses(t *testing.T) {
+	// The closing gap of this outline (4e-5 at x≈743) is under float32
+	// resolution: the subpath closes on its start, in float32 too, and the
+	// result is a fixed point.
+	in, err := os.ReadFile("testdata/closing-gap.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := Options{Precision: 3}
+	cur := opt(t, strings.TrimSpace(string(in)), o)
+	for i := 0; ; i++ {
+		next := opt(t, cur, o)
+		if next == cur {
+			break
+		}
+		if i == 3 {
+			t.Fatalf("no fixed point in 4 rounds:\n%s\n%s", cur, next)
+		}
+		cur = next
+	}
+	assertFloat32Closes(t, cur)
+}
+
+// assertFloat32Closes walks d the way Chrome does, summing relative offsets
+// in float32, and checks that every close lands on its subpath start.
+func assertFloat32Closes(t *testing.T, out string) {
+	t.Helper()
+	cs, err := Parse([]byte(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var x, y, sx, sy float32
+	for _, c := range cs {
+		n := len(c.Args)
+		rel := c.Op >= 'a'
+		switch c.Op | 0x20 {
+		case 'z':
+			if x != sx || y != sy {
+				t.Fatalf("float32 end (%v,%v) misses start (%v,%v): %s", x, y, sx, sy, out)
+			}
+			x, y = sx, sy
+			continue
+		case 'h':
+			if rel {
+				x += float32(c.Args[0])
+			} else {
+				x = float32(c.Args[0])
+			}
+		case 'v':
+			if rel {
+				y += float32(c.Args[0])
+			} else {
+				y = float32(c.Args[0])
+			}
+		default:
+			if rel {
+				x, y = x+float32(c.Args[n-2]), y+float32(c.Args[n-1])
+			} else {
+				x, y = float32(c.Args[n-2]), float32(c.Args[n-1])
+			}
+		}
+		if c.Op|0x20 == 'm' {
+			sx, sy = x, y
+		}
+	}
 }

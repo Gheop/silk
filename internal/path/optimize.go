@@ -220,6 +220,13 @@ type state struct {
 	open       bool // something was drawn since the last moveto/closepath
 	nextRefl   bool
 	nextClose  bool
+	// absOnly restricts the next emitted command to its absolute forms:
+	// the point closing a stroked subpath, which a consumer summing
+	// relative offsets in float32 would land an ulp off the start.
+	absOnly bool
+	// The current and subpath start points as a float32 consumer holds
+	// them, summing the emitted relative offsets in float32.
+	x32, y32, sx32, sy32 float32
 
 	collect    bool // record the emitted command list
 	emitted    []Cmd
@@ -691,20 +698,40 @@ func (st *state) endpointFor(x, y float64) endpoint {
 	}
 	gx, gy := st.sx-x, st.sy-y
 	// Relative input returns to its start through a float sum: a residue at
-	// the scale of float noise is a closed subpath, not a closing vector
-	// whose direction would need twelve decimals.
-	if noise := 1e-12 * max(1, math.Abs(x), math.Abs(y)); gx == 0 && gy == 0 ||
+	// the scale of float noise, or under float32 resolution, is a closed
+	// subpath, not a closing vector whose direction would need twelve
+	// decimals.
+	if noise := closeNoise(x, y); gx == 0 && gy == 0 ||
 		st.prec >= 0 && math.Abs(gx) <= noise && math.Abs(gy) <= noise {
 		// A perfectly closed subpath: land exactly on the emitted start.
 		// Both ends already sit on a decimal grid, so the finer of their
 		// grids reproduces the start digit for digit; the controls of a
 		// closing curve then keep the command's own precision.
+		// Chrome sums relative offsets in float32: a relative closing
+		// command can stop an ulp off the start, and the stroke draws that
+		// stray closing segment's joins as spikes. choose keeps only the
+		// forms whose float32 end is the start (an absolute one parses to
+		// the same float when the start was absolute).
+		st.absOnly = st.prec >= 0
 		return endpoint{x: st.esx, y: st.esy, minPrec: max(nextMin, gridPrec(st.prec, st.esx, st.esy, st.ecx, st.ecy))}
 	}
 	if math.Abs(gx) <= 20*st.tol && math.Abs(gy) <= 20*st.tol {
 		return endpoint{x: st.esx - gx, y: st.esy - gy, minPrec: max(nextMin, localPrec(st.prec, gx, gy))}
 	}
 	return endpoint{x: x, y: y, minPrec: nextMin}
+}
+
+// closeNoise is the distance under which a point before a close counts as
+// the subpath start: float noise from summing relative input, or a gap
+// float32 cannot hold. Chrome sums path data in float32, so a gap of a few
+// units in the last place (4e-5 at x≈743) comes out pointing anywhere,
+// and the stroke join it feeds drew a spike; stretched to a visible
+// length instead, the renderer draws a segment the input never showed.
+func closeNoise(x, y float64) float64 {
+	m := max(math.Abs(x), math.Abs(y))
+	f := float32(m)
+	ulp := float64(math.Nextafter32(f, math.MaxFloat32) - f)
+	return max(1e-12*max(1, m), 8*ulp)
 }
 
 func (st *state) command(c Cmd) {
@@ -732,7 +759,7 @@ func (st *state) command(c Cmd) {
 		if !st.nextClose || st.o.RemoveNoops || st.prec < 0 || ex == st.sx && ey == st.sy {
 			return
 		}
-		if noise := 1e-12 * max(1, math.Abs(ex), math.Abs(ey)); math.Abs(st.sx-ex) > noise || math.Abs(st.sy-ey) > noise {
+		if noise := closeNoise(ex, ey); math.Abs(st.sx-ex) > noise || math.Abs(st.sy-ey) > noise {
 			return
 		}
 		for i := 0; i < n; i += 2 {
@@ -1313,6 +1340,18 @@ func (st *state) candLen(c *cand) (n int, lastKind byte, lastOpen bool, ok bool)
 // arithmetic when possible, by really encoding otherwise — then appends only
 // the shortest (first wins ties) and advances the emitted state.
 func (st *state) choose(cs []cand) *cand {
+	if st.absOnly {
+		st.absOnly = false
+		exact := cs[:0:0]
+		for i := range cs {
+			if x, y := st.end32(&cs[i]); x == st.sx32 && y == st.sy32 {
+				exact = append(exact, cs[i])
+			}
+		}
+		if len(exact) > 0 {
+			cs = exact
+		}
+	}
 	best, bestLen := -1, int(^uint(0)>>1)
 	var bestKind byte
 	var bestOpen bool
@@ -1352,12 +1391,51 @@ func (st *state) choose(cs []cand) *cand {
 		encodeCand(&st.e, st.implicit, &cs[best], cs[best].prec, &st.nums)
 	}
 	w := &cs[best]
+	st.x32, st.y32 = st.end32(w)
+	if w.op|0x20 == 'm' {
+		st.sx32, st.sy32 = st.x32, st.y32
+	}
 	st.implicit = nextImplicit(w.op)
 	st.ecx, st.ecy = w.endX, w.endY
 	if st.collect {
 		st.emitted = append(st.emitted, st.denoted(w))
 	}
 	return w
+}
+
+// end32 is where a float32 consumer (Chrome) puts the end of c: absolute
+// values parse to the nearest float32, relative ones add to its float32
+// current point.
+func (st *state) end32(c *cand) (float32, float32) {
+	n := int(c.nargs)
+	val := func(i int) float32 {
+		if gi := c.gi[i]; gi != 0 {
+			return float32(st.nums[gi-1].q)
+		}
+		if c.exactMask&(1<<i) != 0 {
+			return float32(c.args[i])
+		}
+		return float32(quantize(c.args[i], c.prec))
+	}
+	rel := c.op >= 'a'
+	switch c.op | 0x20 {
+	case 'z':
+		return st.sx32, st.sy32
+	case 'h':
+		if rel {
+			return st.x32 + val(0), st.y32
+		}
+		return val(0), st.y32
+	case 'v':
+		if rel {
+			return st.x32, st.y32 + val(0)
+		}
+		return st.x32, val(0)
+	}
+	if rel {
+		return st.x32 + val(n-2), st.y32 + val(n-1)
+	}
+	return val(n - 2), val(n - 1)
 }
 
 // denoted is the command a consumer parses back from this encoding: the
