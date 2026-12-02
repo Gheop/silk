@@ -101,6 +101,7 @@ func optimizeOnce(svg []byte, opts Options, cache *pass.PathCache) ([]byte, erro
 	pass.ConvertTransforms(doc, transformPrecision(opts))
 	pass.ConvertShapes(doc, refs)
 	pass.PrewarmPaths(doc, refs, prec, cache)
+	pass.FoldTranslates(doc, refs, prec, cache)
 	pass.MergePaths(doc, refs, prec, cache)
 	pass.OptimizePaths(doc, refs, prec, cache)
 	return dom.Serialize(doc), nil

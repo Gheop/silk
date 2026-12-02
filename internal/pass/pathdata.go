@@ -105,13 +105,7 @@ func (c *PathCache) store(key pathCacheKey, v pathCacheVal) {
 // only wall-clock time changes.
 func PrewarmPaths(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
 	docSafe := noopSafeDoc(doc)
-	type job struct {
-		d         string
-		prec      int
-		noops     bool
-		collinear bool
-	}
-	var jobs []job
+	var jobs []pathCacheKey
 	seen := map[pathCacheKey]bool{}
 	doc.Walk(func(n *dom.Node) bool {
 		if n.Kind != dom.KindElement || !pathDataElements[localName(n.Name)] {
@@ -125,29 +119,44 @@ func PrewarmPaths(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
 		key := pathCacheKey{d, p, noops, collinear}
 		if !seen[key] {
 			seen[key] = true
-			jobs = append(jobs, job{d, p, noops, collinear})
+			jobs = append(jobs, key)
 		}
 		return true
 	})
-	if len(jobs) < 2 {
-		for _, j := range jobs {
-			cache.optimize(j.d, j.prec, j.noops, j.collinear)
+	cache.optimizeAll(jobs)
+}
+
+// optimizeAll fills the cache for every key, concurrently when there is
+// more than one.
+func (c *PathCache) optimizeAll(jobs []pathCacheKey) {
+	parallelFor(len(jobs), func(i int) {
+		c.optimize(jobs[i].d, jobs[i].prec, jobs[i].noops, jobs[i].collinear)
+	})
+}
+
+// parallelFor runs fn(0) … fn(n-1) on all cores. Callers keep the results
+// deterministic by writing only to index-owned slots or to the cache, whose
+// entries are pure functions of their keys.
+func parallelFor(n int, fn func(int)) {
+	if n < 2 {
+		for i := range n {
+			fn(i)
 		}
 		return
 	}
-	workers := min(runtime.GOMAXPROCS(0), len(jobs))
+	workers := min(runtime.GOMAXPROCS(0), n)
 	var wg sync.WaitGroup
-	next := make(chan job, len(jobs))
-	for _, j := range jobs {
-		next <- j
+	next := make(chan int, n)
+	for i := range n {
+		next <- i
 	}
 	close(next)
 	for range workers {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for j := range next {
-				cache.optimize(j.d, j.prec, j.noops, j.collinear)
+			for i := range next {
+				fn(i)
 			}
 		}()
 	}
