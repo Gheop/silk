@@ -13,9 +13,9 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk v0.9.0, one machine:
+diagrams and icons), silk v0.10.0, one machine:
 
-- **Size.** Output is 63.4 % of the input in total, 57.95 % per-file median.
+- **Size.** Output is 63.3 % of the input in total, 56.95 % per-file median.
   svgo 4.1.0 reaches 65.6 % and 57 %.
 - **Fidelity.** All 100 files pass the pixel gate described in
   [Development and tests](#development-and-tests). svgo 4.1.0 fails 9 of
@@ -34,7 +34,7 @@ diagrams and icons), silk v0.9.0, one machine:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
-  <img alt="Time per file, CLI including process startup, median of 15 runs. 2 KiB file: silk 2.4 ms, svgo 262 ms; 6 KiB file: silk 2.4 ms, svgo 280 ms; 192 KiB file: silk 15.9 ms, svgo 459 ms; 1.6 MiB file: silk 76.6 ms, svgo 701 ms; 5.3 MiB file: silk 309 ms, svgo 1,922 ms." src="docs/speed-light.svg" width="720">
+  <img alt="Time per file, CLI including process startup, median of 15 runs. 2 KiB file: silk 2.5 ms, svgo 216 ms; 6 KiB file: silk 2.4 ms, svgo 228 ms; 192 KiB file: silk 18.8 ms, svgo 373 ms; 1.6 MiB file: silk 67.3 ms, svgo 556 ms; 5.3 MiB file: silk 224 ms, svgo 1,521 ms." src="docs/speed-light.svg" width="720">
 </picture>
 
 ## Quick start
@@ -203,7 +203,9 @@ animation.
 - **Visually lossless.** The result renders like the input within the
   precision tolerance. Spots where rounding is amplified (tiny segments
   under stroke joins, near-degenerate arcs, almost-closed subpaths, markers,
-  dashes) automatically keep more precision. The point that closes a
+  dashes) automatically keep more precision; how much follows the stroke:
+  a thin stroke needs one decimal less, and a tiny straight segment under
+  round joins and caps needs none. The point that closes a
   stroked subpath lands on its start also in float32, as Chrome sums it.
   Under filters, segment removal stays off.
 - **Deterministic.** The same `(svg, opts)` always gives the same bytes.
@@ -251,15 +253,15 @@ the smallest output is in bold). The "silk + options" column adds
 | SFI.svg ¹ | 2.3 MiB | 56.4 % | 55.1 % | **52.9 %** |
 | Coloriage-TDF-Citadelle.svg | 514 KiB | 32.9 % | **32.4 %** | 47.3 % |
 | Ruler_illustration.svg | 52 KiB | **37.2 %** | **37.2 %** | 37.7 % |
-| CrystalTreeofLife_SVG.svg | 593 KiB | 11.8 % | 11.7 % | **11.0 %** |
+| CrystalTreeofLife_SVG.svg | 593 KiB | 11.7 % | 11.5 % | **11.0 %** |
 | Jade_dragon.svg | 211 KiB | 39.9 % | 39.6 % | **33.6 %** |
 | Feedback_Punkteabfrage.svg | 611 KiB | 27.7 % | 27.7 % | **27.1 %** |
 | Lo-Fi_House_Vinyl_Cover.svg | 2.1 MiB | 34.2 % | 34.2 % | 34.2 % |
-| Le_Fritkot_BW.svg | 304 KiB | 63.7 % | 63.3 % | **53.6 %** |
+| Le_Fritkot_BW.svg | 304 KiB | 57.6 % | 56.7 % | **53.6 %** |
 | Fuehrung.svg | 333 KiB | **55.1 %** | **55.1 %** | fails to parse |
-| **Whole corpus (100 files)** | 42.3 MiB | 63.4 % | **63.1 %** | 65.6 % |
-| **Per-file median** | | 57.95 % | 57.2 % | **57 %** |
-| **Files smaller than svgo's output** | | 36 | 39 | |
+| **Whole corpus (100 files)** | 42.3 MiB | 63.3 % | **63.0 %** | 65.6 % |
+| **Per-file median** | | 56.95 % | **56.05 %** | 57 % |
+| **Files smaller than svgo's output** | | 37 | 40 | |
 | **Pixel-gate failures** | | 0 | 0 | 9 |
 
 ¹ svgo's output for `SFI.svg` exceeds the anti-aliasing budget of the pixel
@@ -269,12 +271,16 @@ On the 17,008-file stress corpus, the two options save another 0.25 %. Six
 files newly fail the resvg gate and one passes again; all six come from
 loose rounding.
 
-svgo still wins the per-file median by a few tenths of a point. Looser
-rounding closes only about a tenth of the path-data gap. The rest comes
-from choices silk makes on purpose:
+silk now has the lower per-file median, but svgo still writes the smaller
+file for 59 of the 100. Looser rounding closes only about a tenth of the
+path-data gap. The rest comes from choices silk makes on purpose:
 
-- Tiny segments of stroked paths keep 4 or 5 decimals, because a stroke
-  join turns their rounding error into a visible spike.
+- Tiny segments of stroked paths keep 4 or 5 decimals (one less under a
+  thin stroke), because a stroke join turns their rounding error into a
+  visible spike.
+- A curve with a control point on its own end point stays a curve on a
+  stroked path: resvg and Chrome stroke it slightly off the straight line,
+  and orient an end marker differently.
 - Quadratics replace cubics only on unstroked shapes, and no curve
   becomes an arc: Chrome draws arcs a quarter pixel less precisely than
   cubics, for 0.02 % of bytes.
@@ -356,6 +362,29 @@ hosts millions of freely licensed SVGs; download a mixed sample and point
 MIT, see [LICENSE](LICENSE).
 
 ## Changelog
+
+### v0.10.0: Stroke-aware precision, an option to keep unused CSS (2026-12-02)
+
+- Tiny segments under a thin stroke keep one decimal less: up to a width
+  of 2000 rounding tolerances (1 unit at 3 decimals), scaled by a miter
+  limit above 4, a tangent off by 5 % moves the joins less than the
+  escalation guards against. Generated paths with strokes of width 0.5 to
+  30 and segments down to 0.002 units render as before; at twice that
+  width, two of them break.
+- Tiny straight segments under round joins and round caps keep the base
+  precision: such a segment strokes as a rectangle and two discs, whatever
+  its direction. Curves keep the escalation, because renderers offset them
+  along their normals.
+- New option `KeepUnusedCSS` (`-keep-unused-css`), off by default: keeps
+  the style rules that no element of the document matches, for an SVG
+  inlined into an HTML page that sets those classes or ids.
+- Fixed: the whitespace before a dead style rule goes with it, so
+  `.c{fill:teal} .dead{fill:red}` becomes `.c{fill:teal}`.
+- 100-file corpus: 63.4 % → 63.3 % of input in total, per-file median
+  57.95 % → 56.95 %, under svgo's 57 %; with both options 63.0 % and
+  56.05 %. Le_Fritkot_BW drops from 63.7 % to 57.6 %. Stress corpus:
+  output −0.11 % over 17,008 files against v0.9.0, with the same resvg
+  verdicts; Chrome and resvg give the same verdicts on 300 changed files.
 
 ### v0.9.0: Dead CSS rules go, two opt-in size options, closing points safe in Chrome (2026-12-02)
 
