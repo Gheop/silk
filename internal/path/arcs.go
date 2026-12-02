@@ -31,7 +31,9 @@ func convertArcs(cs []Cmd, tol float64, prec int, strokeSafe bool) []Cmd {
 	if tol <= 0 || !strokeSafe || !hasCubic(cs) {
 		return cs
 	}
-	a := arcConverter{cs: cs, out: make([]Cmd, 0, len(cs)), tol: tol, prec: prec}
+	// out stays nil until a run converts: most lists have no arc in them,
+	// and every command before the first one is copied verbatim anyway.
+	a := arcConverter{cs: cs, tol: tol, prec: prec}
 	for i := 0; i < len(cs); {
 		if op := cs[i].Op | 0x20; op == 'c' || op == 's' {
 			if n := a.convertRun(i); n > 0 {
@@ -39,9 +41,14 @@ func convertArcs(cs []Cmd, tol float64, prec int, strokeSafe bool) []Cmd {
 				continue
 			}
 		}
-		a.out = append(a.out, cs[i])
+		if a.out != nil {
+			a.out = append(a.out, cs[i])
+		}
 		a.pen.advance(cs[i])
 		i++
+	}
+	if a.out == nil {
+		return cs
 	}
 	return a.out
 }
@@ -158,6 +165,9 @@ func (a *arcConverter) convertRun(i int) int {
 	spans, ok := a.split(group, fit, remit)
 	if !ok {
 		return 0
+	}
+	if a.out == nil {
+		a.out = append(make([]Cmd, 0, len(a.cs)), a.cs[:i]...)
 	}
 	for _, sp := range spans {
 		a.emit(group[sp[0]:sp[1]], fit, remit)
