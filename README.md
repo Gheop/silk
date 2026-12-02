@@ -13,9 +13,10 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk v0.7.2, one machine:
+diagrams and icons), silk on master after v0.7.2, one machine:
 
-- **Size.** Output is 64.7 % of the input in total, 60 % per-file median.
+- **Size.** Output is 63.4 % of the input in total, 57.8 % per-file median.
+  svgo 4.1.0 reaches 65.6 % and 57 %.
 - **Fidelity.** All 100 files pass the pixel gate described in
   [Development and tests](#development-and-tests). svgo 4.1.0 fails 9 of
   them at the same gate. Three are clear failures: one file it refuses to
@@ -24,7 +25,7 @@ diagrams and icons), silk v0.7.2, one machine:
   pixels. The other six exceed the gate's anti-aliasing budget.
 - **Speed in-process.** 90 files in 1.7 s through the Go API. svgo 4.1.0
   needs 23.5 s through its Node API, startup excluded: about 14× slower.
-- **Speed per process.** One CLI call per file: 2.1 s for all 100 files,
+- **Speed per process.** One CLI call per file: 2.2 s for all 100 files,
   against about 50 s for the svgo CLI, about 24× slower. Node startup alone
   costs more than silk's whole run on small files: about 2 ms against more
   than 200 ms.
@@ -33,7 +34,7 @@ diagrams and icons), silk v0.7.2, one machine:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
-  <img alt="Time per file, CLI including process startup, median of 15 runs. 2 KiB file: silk 2.2 ms, svgo 219 ms. 6 KiB file: 2.4 ms against 260 ms. 192 KiB file: 15.0 ms against 406 ms. 1.6 MiB file: 67.2 ms against 596 ms. 5.3 MiB file: 234 ms against 1,650 ms." src="docs/speed-light.svg" width="720">
+  <img alt="Time per file, CLI including process startup, median of 15 runs. 2 KiB file: silk 2.2 ms, svgo 227 ms; 6 KiB file: silk 2.5 ms, svgo 241 ms; 192 KiB file: silk 16.3 ms, svgo 393 ms; 1.6 MiB file: silk 67.4 ms, svgo 567 ms; 5.3 MiB file: silk 223 ms, svgo 1,602 ms." src="docs/speed-light.svg" width="720">
 </picture>
 
 ## Quick start
@@ -140,9 +141,12 @@ out, err := silk.Optimize(svgBytes, silk.Options{Precision: 3, Multipass: true})
 | `TransformPrecision` | `int` | exact | Rounds transform translations when > 0. Rounding a group translation shifts whole subtrees, which fine patterns turn into visible moiré. |
 | `Multipass` | `bool` | at most 4 rounds | The pipeline reruns until its output stops changing, which makes the result idempotent. `Multipass` raises the bound to `MaxPasses`. |
 | `MaxPasses` | `int` | 8 when `Multipass` is set | Upper bound on rounds, capped at 64. |
+| `RemoveGeneratedIDs` | `bool` | off | Drops ids that an editor numbered (`path1234`, `g5678-3`, `XMLID_12_`) when nothing in the document references them. Named ids stay. Turn it off when another file or a page may link to such an id. |
 
-`DefaultOptions()` returns `{Precision: 3, Multipass: true}`. The zero
-value of `Options` is safe: exact numbers and at most 4 rounds.
+`DefaultOptions()` returns
+`{Precision: 3, Multipass: true, RemoveGeneratedIDs: true}`. The zero
+value of `Options` is safe: exact numbers, every id kept, and at most 4
+rounds.
 
 ### CLI flags
 
@@ -151,6 +155,7 @@ value of `Options` is safe: exact numbers and at most 4 rounds.
 | `-precision N` | `3` | Decimal places kept for coordinates. `0` keeps exact values. |
 | `-transform-precision N` | `0` | Decimal places for transform translations. `0` keeps exact values. |
 | `-single-pass` | off | Allows at most 4 rounds to reach a stable output instead of 8. |
+| `-keep-ids` | off | Keeps editor-generated ids (`path1234`, `g5678`) that nothing in the document references. |
 
 The library and the CLI read no environment variables.
 
@@ -159,16 +164,18 @@ The library and the CLI read no environment variables.
 - **Path data.** Shortest number forms and separators, absolute or
   relative per command, shorthands (`H`, `V`, `S`, `T`, implicit repeats).
   Flat curves become lines, collinear lines fold, cubics on a common circle
-  become arcs, elevated quadratics become `Q`/`T`. Rounding tracks its
-  error against the emitted point, so it never drifts.
+  become arcs, elevated quadratics become `Q`/`T`. A plain `translate` on a
+  path moves into its coordinates. Rounding tracks its error against the
+  emitted point, so it never drifts.
 - **Shapes.** `line`, sharp `rect`, `polyline` and `polygon` become paths
   when no stylesheet or script can target them by type. Adjacent identical
   shapes then merge.
 - **Structure.** Comments, metadata and editor namespaces (Inkscape,
   Illustrator, Sketch) go, with unreferenced definitions, empty containers,
-  redundant groups and namespaces, and insignificant whitespace. Transform
-  lists flatten. Adjacent paths with identical attributes and disjoint
-  geometry merge.
+  redundant groups and namespaces, and insignificant whitespace. Ids that
+  an editor numbered and nothing references go too; named ids stay.
+  Transform lists flatten. Adjacent paths with identical attributes and
+  disjoint geometry merge.
 - **Styling.** Inline `style` becomes presentation attributes when no
   stylesheet can outrank them. Initial values drop, colors take their
   shortest form, numeric attributes round, and `<style>` sheets lose their
@@ -231,24 +238,26 @@ the smaller output is in bold):
 | SFI.svg ¹ | 2.3 MiB | 56.4 % | **52.9 %** |
 | Coloriage-TDF-Citadelle.svg | 514 KiB | **32.9 %** | 47.3 % |
 | Ruler_illustration.svg | 52 KiB | **37.2 %** | 37.7 % |
-| CrystalTreeofLife_SVG.svg | 593 KiB | 11.9 % | **11.0 %** |
-| Jade_dragon.svg | 211 KiB | 40.4 % | **33.6 %** |
+| CrystalTreeofLife_SVG.svg | 593 KiB | 11.8 % | **11.0 %** |
+| Jade_dragon.svg | 211 KiB | 39.9 % | **33.6 %** |
 | Feedback_Punkteabfrage.svg | 611 KiB | 27.8 % | **27.1 %** |
 | Lo-Fi_House_Vinyl_Cover.svg | 2.1 MiB | 34.2 % | 34.2 % |
-| Le_Fritkot_BW.svg | 304 KiB | 65.2 % | **53.6 %** |
+| Le_Fritkot_BW.svg | 304 KiB | 64.9 % | **53.6 %** |
 | Fuehrung.svg | 333 KiB | **55.0 %** | fails to parse |
-| **Whole corpus (100 files)** | 42.3 MiB | **64.7 %** | 65.6 % |
-| **Per-file median** | | 60 % | **57 %** |
+| **Whole corpus (100 files)** | 42.3 MiB | **63.4 %** | 65.6 % |
+| **Per-file median** | | 57.8 % | **57 %** |
 
 ¹ svgo's output for `SFI.svg` exceeds the anti-aliasing budget of the pixel
 gate.
 
-svgo still wins the per-file median (57 % against 60 %). The gap comes
-from passes that silk refuses: renaming and deleting ids (this breaks
-`sprite.svg#icon` and other external references), deleting content it does
-not recognize, and merging overlapping paths (this double-paints under
-opacity). svgo also rewrites curves more aggressively near the tolerance
-boundary, where its own pixel failures concentrate.
+svgo still wins the per-file median by under a point (57 % against
+57.8 %). The gap comes from passes that silk refuses: renaming ids and
+deleting named ones (this breaks `sprite.svg#icon` and other external
+references), deleting content it does not recognize, and merging
+overlapping paths (this double-paints under opacity). svgo also rounds
+path data to a looser budget (0.001 against 0.0005 for silk at three
+decimals) and turns more curves into arcs, near the tolerance boundary
+where its own pixel failures concentrate.
 
 ## Development and tests
 
