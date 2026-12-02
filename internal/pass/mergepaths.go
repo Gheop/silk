@@ -15,10 +15,19 @@ import (
 // apart by more than the stroke reach: their bounding boxes, or failing
 // that the convex hulls of their subpaths.
 func MergePaths(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
-	if refs.Dynamic() {
+	if refs.HasScript {
 		return
 	}
 	m := merger{refs: refs, prec: prec, docSafe: noopSafeDoc(doc), cache: cache}
+	if refs.HasStylesheet {
+		// Only sheets that cannot tell the two paths apart, nor change when
+		// one goes, leave the decision to the attributes.
+		sheet, ok := readMergeSheet(doc)
+		if !ok {
+			return
+		}
+		m.sheet = sheet
+	}
 	m.prepareHulls(doc)
 	doc.Walk(func(n *dom.Node) bool {
 		if n.Kind != dom.KindElement {
@@ -34,6 +43,7 @@ type merger struct {
 	prec    int
 	docSafe bool
 	cache   *PathCache
+	sheet   *mergeSheet // nil without a stylesheet
 }
 
 func (m *merger) mergeChildren(parent *dom.Node) {
@@ -144,6 +154,10 @@ func (m *merger) pair(a, b *dom.Node) (da, db string, modeA, modeB pathMode, inf
 		return
 	}
 	if !sameAttrsExceptD(a, b) {
+		return
+	}
+	// Equal attributes and a shared parent: whatever reaches a reaches b.
+	if m.sheet != nil && !m.sheet.allowsMerge(a) {
 		return
 	}
 	da, okA := a.AttrValue("d")

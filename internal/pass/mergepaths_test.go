@@ -53,9 +53,33 @@ func TestMergePaths(t *testing.T) {
 		// Partial opacity with overlap: no merge (double-painting shows).
 		{`<svg><path fill-opacity=".5" d="M0 0h10v10H0z"/><path fill-opacity=".5" d="M5 5h10v10H5z"/></svg>`,
 			`<svg><path fill-opacity=".5" d="M0 0h10v10H0z"/><path fill-opacity=".5" d="M5 5h10v10H5z"/></svg>`},
-		// A stylesheet disables the pass.
-		{`<svg><style>path{}</style><path d="M0 0h1"/><path d="M10 0h1"/></svg>`,
-			`<svg><style>path{}</style><path d="M0 0h1"/><path d="M10 0h1"/></svg>`},
+		// A sheet of class rules that only paint fills leaves the decision
+		// to the geometry.
+		{`<svg><style>.a{fill:red}</style><path class="a" d="M0 0h1"/><path class="a" d="M10 0h1"/></svg>`,
+			`<svg><style>.a{fill:red}</style><path class="a" d="M0 0h1M10 0h1"/></svg>`},
+		// Selectors on position or state could tell the paths apart, or
+		// change when one goes.
+		{`<svg><style>path:first-child{fill:red}</style><path d="M0 0h1"/><path d="M10 0h1"/></svg>`,
+			`<svg><style>path:first-child{fill:red}</style><path d="M0 0h1"/><path d="M10 0h1"/></svg>`},
+		{`<svg><style>path+path{fill:red}</style><path d="M0 0h1"/><path d="M10 0h1"/></svg>`,
+			`<svg><style>path+path{fill:red}</style><path d="M0 0h1"/><path d="M10 0h1"/></svg>`},
+		{`<svg><style>[d]{fill:red}</style><path d="M0 0h1"/><path d="M10 0h1"/></svg>`,
+			`<svg><style>[d]{fill:red}</style><path d="M0 0h1"/><path d="M10 0h1"/></svg>`},
+		// A stroke or marker from the sheet, on the path or inherited, is
+		// beyond the attribute checks.
+		{`<svg><style>.a{stroke:red;stroke-width:9}</style><path class="a" d="M0 0h1"/><path class="a" d="M10 0h1"/></svg>`,
+			`<svg><style>.a{stroke:red;stroke-width:9}</style><path class="a" d="M0 0h1"/><path class="a" d="M10 0h1"/></svg>`},
+		{`<svg><style>g{marker-end:url(#m)}</style><g><path d="M0 0h1"/><path d="M10 0h1"/></g></svg>`,
+			`<svg><style>g{marker-end:url(#m)}</style><g><path d="M0 0h1"/><path d="M10 0h1"/></g></svg>`},
+		// A rule for another class or element type does not reach the paths.
+		{`<svg><style>.b{stroke:red}rect{filter:url(#f)}</style><path class="a" d="M0 0h1"/><path class="a" d="M10 0h1"/></svg>`,
+			`<svg><style>.b{stroke:red}rect{filter:url(#f)}</style><path class="a" d="M0 0h1M10 0h1"/></svg>`},
+		// Paint servers resolve against each element's box.
+		{`<svg><style>.a{fill:url(#g)}</style><path class="a" d="M0 0h1"/><path class="a" d="M10 0h1"/></svg>`,
+			`<svg><style>.a{fill:url(#g)}</style><path class="a" d="M0 0h1"/><path class="a" d="M10 0h1"/></svg>`},
+		// A script can do anything.
+		{`<svg><script>x()</script><path d="M0 0h1"/><path d="M10 0h1"/></svg>`,
+			`<svg><script>x()</script><path d="M0 0h1"/><path d="M10 0h1"/></svg>`},
 		// Markers block the merge (vertices change).
 		{`<svg><path marker-mid="url(#m)" d="M0 0h1"/><path marker-mid="url(#m)" d="M10 0h1"/></svg>`,
 			`<svg><path marker-mid="url(#m)" d="M0 0h1"/><path marker-mid="url(#m)" d="M10 0h1"/></svg>`},
