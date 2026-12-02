@@ -13,7 +13,7 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk on master after v0.7.2, one machine:
+diagrams and icons), silk v0.8.0, one machine:
 
 - **Size.** Output is 63.4 % of the input in total, 57.8 % per-file median.
   svgo 4.1.0 reaches 65.6 % and 57 %.
@@ -331,6 +331,32 @@ hosts millions of freely licensed SVGs; download a mixed sample and point
 MIT, see [LICENSE](LICENSE).
 
 ## Changelog
+
+### v0.8.0: Generated ids go, translates fold into paths, median within a point of svgo (2026-12-02)
+
+- New option `RemoveGeneratedIDs`, on in `DefaultOptions()`: ids that an
+  editor numbered (`path1234`, `g5678-3`, `XMLID_12_`) go when nothing in
+  the document references them. Named ids stay, and so do ids on `symbol`
+  and `view`. Scripts, animations and stylesheets that can match ids
+  without a `#id` token (`[id…]`, `:target`, `@import`) turn it off. The
+  CLI keeps them with `-keep-ids`; the zero value of `Options` keeps them
+  too.
+- A pure `translate` on a path moves into its coordinates when the offset
+  sits on the precision grid, so the emitted geometry is unchanged. Paint
+  servers, clipping, masking, filters, inline styles, referenced paths and
+  dynamic documents keep the attribute.
+- Dashed paths take extra decimals by the length of their longest
+  subpath, since the dash pattern restarts at each one: none up to 10
+  segments, one up to 100, two beyond as before.
+- Fixed: a group no longer unwraps when its child computes a font value
+  from it (`font-size="200%"`, `2em`, `bolder`, `wider`, `calc()`). Removing
+  the group made the child inherit from further up; it showed on resvg's
+  relative font-size tests once their ids went.
+- 100-file corpus: 64.7 % → 63.4 % of input in total, per-file median
+  60 % → 57.8 % (svgo: 65.6 % and 57 %). Stress corpus: output −1.4 %
+  over 17,008 files, with the same pass and fail verdicts as v0.7.2.
+- Cost: about 4 % more CLI time over the corpus, mostly on files with
+  thousands of translated paths.
 
 ### v0.7.2: Half the memory, faster on small files, byte-identical output (2026-12-02)
 
