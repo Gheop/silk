@@ -40,6 +40,7 @@ type pathMode struct {
 	noops     bool
 	collinear bool
 	round     bool
+	thin      bool
 }
 
 type pathCacheVal struct {
@@ -73,7 +74,7 @@ func (c *PathCache) optimize(d string, m pathMode) (string, bool) {
 	}
 	cur := d
 	for range 5 {
-		out, emitted := path.OptimizeEmitted(cs, path.Options{Precision: m.prec, RemoveNoops: m.noops, MergeCollinear: m.collinear, RoundStroke: m.round, LooseRounding: c.LooseRounding})
+		out, emitted := path.OptimizeEmitted(cs, path.Options{Precision: m.prec, RemoveNoops: m.noops, MergeCollinear: m.collinear, RoundStroke: m.round, ThinStroke: m.thin, LooseRounding: c.LooseRounding})
 		// Comparing does not copy out; cur already holds the fixed point's
 		// bytes, so only a round that changes the text pays for a string.
 		if string(out) == cur {
@@ -212,14 +213,65 @@ func pathOptions(refs *Refs, n *dom.Node, prec int, docSafe bool) pathMode {
 		if !dashSafeElement(refs, n) {
 			return pathMode{prec: prec}
 		}
-		return pathMode{prec: prec, round: docSafe && roundStrokeElement(n)}
+		return pathMode{prec: prec, round: docSafe && roundStrokeElement(n), thin: docSafe && thinStrokeElement(n, prec)}
 	}
 	return pathMode{
 		prec:      prec,
 		noops:     docSafe && noopSafeElement(n),
 		collinear: docSafe && markerSafeElement(refs, n),
 		round:     docSafe && roundStrokeElement(n),
+		thin:      docSafe && thinStrokeElement(n, prec),
 	}
+}
+
+// thinStrokeWidth is the widest stroke, in units of the rounding
+// tolerance, whose joins and ends stay put under the relaxed tiny-segment
+// precision: a tangent off by 5% moves them by about width × 5%.
+var thinStrokeWidth = 2000.0
+
+// thinStrokeElement reports whether the element's stroke is thin against
+// the rounding tolerance at prec: stroke-width, scaled by the miter limit
+// past its default of 4, at most thinStrokeWidth tolerances. Widths and
+// limits resolve through ancestors; a unit other than px, a percentage, a
+// style attribute that mentions them or a non-scaling stroke stands the
+// check down.
+func thinStrokeElement(n *dom.Node, prec int) bool {
+	if prec < 0 {
+		return false
+	}
+	width, limit := 1.0, 4.0
+	var haveWidth, haveLimit bool
+	for e := n; e != nil && e.Kind == dom.KindElement; e = e.Parent {
+		if v, ok := e.AttrValue("style"); e.HasAttr("style") && (!ok || strings.Contains(v, "stroke-width") ||
+			strings.Contains(v, "stroke-miterlimit") || strings.Contains(v, "vector-effect")) {
+			return false
+		}
+		if e.HasAttr("vector-effect") {
+			return false
+		}
+		for _, p := range [...]struct {
+			name string
+			val  *float64
+			have *bool
+		}{{"stroke-width", &width, &haveWidth}, {"stroke-miterlimit", &limit, &haveLimit}} {
+			if *p.have || !e.HasAttr(p.name) {
+				continue
+			}
+			v, ok := e.AttrValue(p.name)
+			if !ok {
+				return false
+			}
+			if v = strings.TrimSpace(v); v == "inherit" {
+				continue
+			}
+			f, err := strconv.ParseFloat(strings.TrimSuffix(v, "px"), 64)
+			if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || f < 0 {
+				return false
+			}
+			*p.val, *p.have = f, true
+		}
+	}
+	return width*max(1, limit/4) <= thinStrokeWidth*0.5*math.Pow(10, -float64(prec))
 }
 
 // scaleBump returns the extra decimals the element's cumulative transform

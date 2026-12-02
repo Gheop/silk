@@ -401,6 +401,16 @@ func TestRoundStrokeRelaxesTinyLinesOnly(t *testing.T) {
 	}
 }
 
+func TestThinStrokeRelaxesTinySegmentsByOneDecimal(t *testing.T) {
+	d := "M0 0L10 10L10.0123456 10.0234567L20 0"
+	if got, want := opt(t, d, Options{Precision: 3}), "M0 0l10 10 .0123.0235L20 0"; got != want {
+		t.Errorf("default: got %s, want %s", got, want)
+	}
+	if got, want := opt(t, d, Options{Precision: 3, ThinStroke: true}), "M0 0l10 10 .012.023L20 0"; got != want {
+		t.Errorf("thin: got %s, want %s", got, want)
+	}
+}
+
 func TestEndpointPrecisionFollowsNextTangent(t *testing.T) {
 	// The next command's start tangent is derived from this endpoint as
 	// emitted; a residual comparable to a tiny tangent rotates it (huge

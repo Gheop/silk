@@ -64,6 +64,38 @@ func TestRoundStrokeResolution(t *testing.T) {
 	}
 }
 
+func TestThinStrokeResolution(t *testing.T) {
+	// At precision 3 the slack applies up to a width of 1, scaled by the
+	// miter limit past 4, resolved through ancestors.
+	cases := []struct {
+		name, svg string
+		thin      bool
+	}{
+		{"default width", `<svg><path stroke="red"/></svg>`, true},
+		{"own width", `<svg><path stroke="red" stroke-width=".5px"/></svg>`, true},
+		{"inherited wide", `<svg><g stroke-width="3"><path stroke="red" stroke-width="inherit"/></g></svg>`, false},
+		{"miter limit", `<svg><path stroke="red" stroke-width=".5" stroke-miterlimit="10"/></svg>`, false},
+		{"percentage", `<svg><path stroke="red" stroke-width="1%"/></svg>`, false},
+		{"style attribute", `<svg><g style="stroke-width:9"><path stroke="red"/></g></svg>`, false},
+		{"non-scaling", `<svg><path stroke="red" vector-effect="non-scaling-stroke"/></svg>`, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			doc := parse(t, c.svg)
+			var p *dom.Node
+			doc.Walk(func(n *dom.Node) bool {
+				if n.Kind == dom.KindElement && n.Name == "path" {
+					p = n
+				}
+				return true
+			})
+			if got := thinStrokeElement(p, 3); got != c.thin {
+				t.Errorf("thin = %v, want %v", got, c.thin)
+			}
+		})
+	}
+}
+
 func TestDashedPathsPrecisionFollowsSubpathLength(t *testing.T) {
 	// Dash phase integrates subpath length, and the pattern restarts at
 	// every subpath: the extra decimals follow the longest subpath.

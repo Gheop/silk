@@ -32,6 +32,13 @@ type Options struct {
 	// which a tiny tight curve swings through whole pixels.
 	RoundStroke bool
 
+	// ThinStroke relaxes the tiny-segment precision escalation by one
+	// decimal, for a direction error up to ~5% instead of ~0.5%: the
+	// caller found a stroke thin against the rounding tolerance, whose
+	// joins and ends a rotated tangent moves by width times angle, below
+	// what the escalation guards against.
+	ThinStroke bool
+
 	// LooseRounding lets a number drop its last decimal when the shorter
 	// value stays within 0.9 unit of that decimal of the exact one, as
 	// svgo's strongRound does: up to about twice the half-unit error of
@@ -302,6 +309,14 @@ func (st *state) q(v float64) float64 { return quantize(v, st.prec) }
 func (st *state) dirPrec(vecs ...float64) int {
 	if st.o.RemoveNoops {
 		return st.prec
+	}
+	return st.strokePrec(vecs...)
+}
+
+// strokePrec is localPrec with the slack a thin stroke allows.
+func (st *state) strokePrec(vecs ...float64) int {
+	if st.o.ThinStroke && st.prec >= 0 {
+		return max(st.prec, localPrec(st.prec, vecs...)-1)
 	}
 	return localPrec(st.prec, vecs...)
 }
@@ -700,7 +715,7 @@ func (st *state) lookaheadPrec() int {
 	if m := max(math.Abs(st.nextVX), math.Abs(st.nextVY)); m == 0 || m >= 0.05 {
 		return -1
 	}
-	return localPrec(st.prec, st.nextVX, st.nextVY)
+	return st.strokePrec(st.nextVX, st.nextVY)
 }
 
 func (st *state) endpointFor(x, y float64) endpoint {
