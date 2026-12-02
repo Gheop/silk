@@ -144,6 +144,7 @@ out, err := silk.Optimize(svgBytes, silk.Options{Precision: 3, Multipass: true})
 | `RemoveGeneratedIDs` | `bool` | off | Drops ids that an editor numbered (`path1234`, `g5678-3`, `XMLID_12_`) when nothing in the document references them. Named ids stay. Turn it off when another file or a page may link to such an id. |
 | `LooseRounding` | `bool` | off | Lets a coordinate drop its last decimal when the error stays under 0.9 unit of that decimal, like svgo's default rounding, instead of half a unit. About twice the geometric error for smaller path data. Arcs, tiny segments and closing points keep plain rounding. |
 | `RemoveEditorOnly` | `bool` | off | Deletes content that only an editor draws: Inkscape flowed text (`flowRoot`) and mesh gradients. Browsers, resvg and librsvg render none of it; a file reopened in Inkscape loses that text and those gradients. |
+| `KeepUnusedCSS` | `bool` | off | Keeps the style rules whose every selector needs a class or an id that no element carries. Turn it on when an HTML page that inlines the SVG may set those classes or ids. |
 
 `DefaultOptions()` returns
 `{Precision: 3, Multipass: true, RemoveGeneratedIDs: true}`: loose
@@ -161,6 +162,7 @@ is safe: exact numbers, every id kept, and at most 4 rounds.
 | `-keep-ids` | off | Keeps editor-generated ids (`path1234`, `g5678`) that nothing in the document references. |
 | `-loose-rounding` | off | Lets coordinates drop a decimal when the error stays under 0.9 unit of it, like svgo. |
 | `-remove-editor-only` | off | Deletes content only Inkscape draws (`flowRoot` text, mesh gradients). |
+| `-keep-unused-css` | off | Keeps style rules that need a class or id no element carries. |
 
 The library and the CLI read no environment variables.
 
@@ -185,8 +187,9 @@ The library and the CLI read no environment variables.
   stylesheet can outrank them. Initial values drop, colors take their
   shortest form, numeric attributes round, and `<style>` sheets lose their
   indentation. A style rule goes when every selector needs a class or an
-  id that no element carries; an SVG pasted inline into an HTML page could
-  have relied on such a rule to style the page.
+  id that no element carries. An HTML page that inlines the SVG could set
+  those classes or ids; `KeepUnusedCSS` (`-keep-unused-css`) keeps such
+  rules.
 - **Safety first.** Everything referenced by `url(#…)`, `href`, `aria-*` or
   stylesheet text is untouchable. A stylesheet or a script freezes the
   structural passes, because silk does not resolve selectors.

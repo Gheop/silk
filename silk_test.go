@@ -130,6 +130,20 @@ func TestOptimizeDoesNotMutateInput(t *testing.T) {
 	}
 }
 
+func TestKeepUnusedCSS(t *testing.T) {
+	in := []byte(`<svg xmlns="http://www.w3.org/2000/svg"><style>.c{fill:teal}.is-active{fill:red}</style><rect class="c" width="1" height="1"/></svg>`)
+	opts := DefaultOptions()
+	out, err := Optimize(in, opts)
+	if err != nil || bytes.Contains(out, []byte("is-active")) {
+		t.Fatalf("dead rule kept by default: %s (%v)", out, err)
+	}
+	opts.KeepUnusedCSS = true
+	out, err = Optimize(in, opts)
+	if err != nil || !bytes.Contains(out, []byte(".is-active{fill:red}")) {
+		t.Fatalf("KeepUnusedCSS dropped the rule: %s (%v)", out, err)
+	}
+}
+
 func TestDefaultOptions(t *testing.T) {
 	o := DefaultOptions()
 	if o.Precision != 3 || !o.Multipass || !o.RemoveGeneratedIDs || o.LooseRounding || o.RemoveEditorOnly {

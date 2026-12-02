@@ -51,6 +51,13 @@ type Options struct {
 	// Inkscape, the file loses that text and those gradients. Off by
 	// default.
 	RemoveEditorOnly bool
+
+	// KeepUnusedCSS keeps the style rules that no element of the document
+	// can match. By default they go: every selector of the rule needs a
+	// class or an id that no element carries. Turn it on when the SVG is
+	// inlined into an HTML page whose own classes or ids those rules may
+	// target.
+	KeepUnusedCSS bool
 }
 
 // DefaultOptions returns the recommended configuration.
@@ -116,7 +123,9 @@ func optimizeOnce(svg []byte, opts Options, cache *pass.PathCache) ([]byte, erro
 	}
 	refs := pass.Analyze(doc)
 	prec := pathPrecision(opts, doc)
-	pass.PruneStyles(doc, refs)
+	if !opts.KeepUnusedCSS {
+		pass.PruneStyles(doc, refs)
+	}
 	if opts.RemoveEditorOnly {
 		pass.RemoveEditorOnly(doc, refs)
 	}
