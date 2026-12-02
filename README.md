@@ -24,11 +24,17 @@ diagrams and icons), silk v0.7.2, one machine:
   pixels. The other six exceed the gate's anti-aliasing budget.
 - **Speed in-process.** 90 files in 1.7 s through the Go API. svgo 4.1.0
   needs 23.5 s through its Node API, startup excluded: about 14× slower.
-- **Speed per process.** One CLI call per file: 4.5 s for all 100 files,
-  against 73 s for the svgo CLI. Node startup alone costs more than silk's
-  whole run on small files (2 ms against 266 ms for a 6 KiB file).
+- **Speed per process.** One CLI call per file: 2.1 s for all 100 files,
+  against about 50 s for the svgo CLI, about 24× slower. Node startup alone
+  costs more than silk's whole run on small files (2 ms against 221 ms for
+  a 6 KiB file).
 - **Safe to embed.** Deterministic, idempotent, never panics, bounded time
   and memory on hostile input.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
+  <img alt="Time per file, CLI including process startup, median of 15 runs. 2 KiB icon: silk 2.2 ms, svgo 212 ms. 6 KiB drawing: 2.3 ms against 221 ms. 211 KiB illustration: 8.7 ms against 292 ms. 1.6 MiB scan: 64.5 ms against 549 ms. 5.3 MiB drawing: 215 ms against 1,532 ms." src="docs/speed-light.svg" width="720">
+</picture>
 
 ## Quick start
 
@@ -202,11 +208,31 @@ SVGO=/path/to/svgo scripts/bench.sh CORPUS_DIR
 The script takes svgo from `$SVGO`, else from `PATH`, else through `npx`.
 `npx` adds about a second per file, so give it a local binary for timings.
 
-More per-file timings, CLI with process startup: about 2 ms for a 6 KiB
-file, 70 ms for a 1.5 MiB single-path scan, 240 ms for the 5.3 MiB
-outlier. svgo needs 0.27 to 1.8 s for the same three files. svgo runs
-single-pass by default and silk multipass, so silk does more work in these
-timings.
+The per-file chart comes from `hyperfine`, median of 15 runs per file.
+svgo runs single-pass by default and silk multipass, so silk does more work
+in these timings.
+
+Size per file, as percent of the input after optimization (lower is better;
+the smaller output is in bold):
+
+| File | Input | silk | svgo |
+|---|---:|---:|---:|
+| 2024-08-17…ReconstHisto-d.svg | 1.6 MiB | **31.2 %** | 43.4 % |
+| OSSMS-Vaivre.svg | 5.3 MiB | **36.0 %** | 50.6 % |
+| SFI.svg ¹ | 2.3 MiB | 56.4 % | **52.9 %** |
+| Coloriage-TDF-Citadelle.svg | 514 KiB | **32.9 %** | 47.3 % |
+| Ruler_illustration.svg | 52 KiB | **37.2 %** | 37.7 % |
+| CrystalTreeofLife_SVG.svg | 593 KiB | 11.9 % | **11.0 %** |
+| Jade_dragon.svg | 211 KiB | 40.4 % | **33.6 %** |
+| Feedback_Punkteabfrage.svg | 611 KiB | 27.8 % | **27.1 %** |
+| Lo-Fi_House_Vinyl_Cover.svg | 2.1 MiB | 34.2 % | 34.2 % |
+| Le_Fritkot_BW.svg | 304 KiB | 65.2 % | **53.6 %** |
+| Fuehrung.svg | 333 KiB | **55.0 %** | fails to parse |
+| **Whole corpus (100 files)** | 42.3 MiB | **64.7 %** | 65.6 % |
+| **Per-file median** | | 60 % | **57 %** |
+
+¹ svgo's output for `SFI.svg` exceeds the anti-aliasing budget of the pixel
+gate.
 
 svgo still wins the per-file median (57 % against 60 %). The gap comes
 from passes that silk refuses: renaming and deleting ids (this breaks
