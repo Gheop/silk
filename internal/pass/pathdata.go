@@ -181,11 +181,7 @@ func pathOptions(refs *Refs, n *dom.Node, prec int, docSafe bool) (p int, noops,
 		return -1, false, false
 	}
 	if !dashSafeElement(refs, n) && prec >= 0 {
-		// A dash pattern integrates the whole path length: per-segment
-		// length errors accumulate along the stroke by the segment count.
-		// Two extra decimals keep the accumulated phase error below a
-		// fraction of a period on paths thousands of segments long.
-		prec = min(prec+2, 10)
+		prec = min(prec+dashBump(n), 10)
 	}
 	if underFilter(n) || !dashSafeElement(refs, n) {
 		// A filter's primitives sample relative to the geometry, so segment
@@ -242,6 +238,46 @@ func scaleBump(n *dom.Node) (int, bool) {
 		bump++
 	}
 	return bump, true
+}
+
+// dashBump returns the extra decimals a dashed path needs. A dash pattern
+// integrates path length, so per-segment length errors shift the phase by
+// up to the segment count; the pattern restarts at every subpath, so only
+// the longest subpath counts. One decimal per decade past ten segments
+// keeps the shift within ten units of the last kept decimal up to a
+// thousand segments, the budget the former flat two-decimal rule allowed
+// at that length; longer subpaths keep two decimals as before.
+func dashBump(n *dom.Node) int {
+	d, ok := n.AttrValue("d")
+	if !ok {
+		return 2
+	}
+	cs, err := path.Parse([]byte(d))
+	if err != nil {
+		return 2
+	}
+	longest, run := 0, 0
+	for _, c := range cs {
+		switch c.Op {
+		case 'M', 'm':
+			run = 0
+		case 'Z', 'z':
+			// The closing line is a segment; whatever follows starts a
+			// new subpath.
+			longest = max(longest, run+1)
+			run = 0
+		default:
+			run++
+			longest = max(longest, run)
+		}
+	}
+	switch {
+	case longest <= 10:
+		return 0
+	case longest <= 100:
+		return 1
+	}
+	return 2
 }
 
 // dashSafeElement reports whether the element provably carries no dash

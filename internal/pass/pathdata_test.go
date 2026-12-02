@@ -33,15 +33,29 @@ func TestMarkerPathsKeepExactCoordinates(t *testing.T) {
 	}
 }
 
-func TestDashedPathsKeepExactCoordinates(t *testing.T) {
-	// Dash phase integrates the whole path length: geometry error
-	// accumulates along a dashed stroke, so dashed paths get two extra
-	// decimals of precision.
-	doc := parse(t, `<svg><path stroke="red" stroke-dasharray="3.55 7.167" d="M0 0L4.160073040064538 8.320"/></svg>`)
-	OptimizePaths(doc, Analyze(doc), 3, NewPathCache())
-	out := string(dom.Serialize(doc))
-	if !strings.Contains(out, "4.16007 8.32") {
-		t.Errorf("dashed path not at raised precision: %q", out)
+func TestDashedPathsPrecisionFollowsSubpathLength(t *testing.T) {
+	// Dash phase integrates subpath length, and the pattern restarts at
+	// every subpath: the extra decimals follow the longest subpath.
+	seg := "L4.160073040064538 8.320"
+	cases := []struct {
+		name, d, want string
+	}{
+		{"one segment", "M0 0" + seg, "4.16 8.32"},
+		{"ten segments", "M0 0" + strings.Repeat(seg, 10), "4.16 8.32"},
+		{"many short subpaths", strings.Repeat("M0 0"+strings.Repeat(seg, 5)+"z", 50), "4.16 8.32"},
+		{"fifty segments", "M0 0" + strings.Repeat(seg, 50), "4.1601 8.32"},
+		{"thousand segments", "M0 0" + strings.Repeat(seg, 1000), "4.16007 8.32"},
+		{"closed subpaths do not chain", strings.Repeat("M0 0"+strings.Repeat(seg, 9)+"z", 3) + "M0 0" + strings.Repeat(seg, 9), "4.16 8.32"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			doc := parse(t, `<svg><path stroke="red" stroke-dasharray="3.55 7.167" d="`+c.d+`"/></svg>`)
+			OptimizePaths(doc, Analyze(doc), 3, NewPathCache())
+			out := string(dom.Serialize(doc))
+			if !strings.Contains(out, c.want) {
+				t.Errorf("want %q in %.200q", c.want, out)
+			}
+		})
 	}
 }
 
