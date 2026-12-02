@@ -60,10 +60,13 @@ func run(cs []Cmd, o Options, collect bool) ([]byte, []Cmd) {
 	if o.MergeCollinear {
 		// Straightening a chain moves its whole edge coherently — more
 		// visible than pointwise rounding — so the tube is half the rounding
-		// tolerance. Arc conversion removes vertices the same way straight-
-		// ening does (markers would show it), hence the shared gate.
+		// tolerance.
+		//
+		// Cubics on a common circle are not turned into arcs: Chrome draws
+		// an arc as conics cut into quadratics within a quarter pixel, and
+		// a cubic much closer, so the swap moved ring edges by a quarter
+		// pixel (80 strong pixels on an Olympic logo) for 0.004 % of bytes.
 		cs = mergeCollinear(cs, tolAt(prec)/2)
-		cs = convertArcs(cs, tolAt(prec)/2, prec, o.RemoveNoops)
 	}
 	st := state{o: o, prec: prec, tol: tolAt(prec), collect: collect}
 	// Pre-size the growth points: ~10 bytes per emitted command, one emitted
