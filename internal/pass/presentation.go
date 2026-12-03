@@ -300,6 +300,12 @@ func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int) {
 			kept = append(kept, d) // !important: priority games, hands off
 			continue
 		}
+		if strings.ContainsAny(d.val, `"'`) {
+			// Quoted values (font names, url("#a")) stay as written: the
+			// reference scan reads unquoted url(#a) in attributes.
+			kept = append(kept, d)
+			continue
+		}
 		if d.prop != strings.ToLower(d.prop) {
 			kept = append(kept, d) // non-canonical casing: renderer-dependent
 			continue
@@ -456,12 +462,47 @@ type decl struct{ prop, val string }
 // simple `prop: value; ...` shape (comments, quotes, braces, at-rules)
 // reports false and the style stays untouched. url(...) values are fine.
 func parseDecls(s string) ([]decl, bool) {
-	if strings.ContainsAny(s, `"'{}\/`) {
+	// Escapes, blocks and comments could hide a separator; quotes and
+	// parentheses (font names, url()) are tracked so that a ';' inside
+	// them does not split a declaration.
+	if strings.ContainsAny(s, `\{}`) || strings.Contains(s, "/*") {
 		return nil, false
 	}
 	var out []decl
-	for _, part := range strings.Split(s, ";") {
-		part = strings.TrimSpace(part)
+	var quote byte
+	depth, start := 0, 0
+	for i := 0; i <= len(s); i++ {
+		if i < len(s) {
+			c := s[i]
+			switch {
+			case quote != 0:
+				if c == quote {
+					quote = 0
+				}
+				continue
+			case c == '"' || c == '\'':
+				quote = c
+				continue
+			case c == '(':
+				depth++
+				continue
+			case c == ')':
+				depth--
+				if depth < 0 {
+					return nil, false
+				}
+				continue
+			case c == '/' && depth == 0:
+				return nil, false // font shorthand line height, or worse
+			case c != ';' || depth != 0:
+				continue
+			}
+		}
+		if quote != 0 || depth != 0 {
+			return nil, false
+		}
+		part := strings.TrimSpace(s[start:i])
+		start = i + 1
 		if part == "" {
 			continue
 		}
@@ -471,7 +512,7 @@ func parseDecls(s string) ([]decl, bool) {
 		}
 		prop := strings.TrimSpace(part[:i])
 		val := strings.TrimSpace(part[i+1:])
-		if prop == "" || val == "" || strings.ContainsAny(prop, " \t(") {
+		if prop == "" || val == "" || strings.ContainsAny(prop, " \t('\"") {
 			return nil, false
 		}
 		// CSS property names are case-insensitive, but some renderers only

@@ -22,8 +22,11 @@ func TestStyleToAttrs(t *testing.T) {
 		{`<path style="fill:red;stroke:none" d="M0 0"/>`,
 			`<path d="M0 0" fill="red"/>`},
 		// Unknown properties stay in style; known ones move out.
-		{`<path style="fill:red;-inkscape-font-specification:Sans" d="M0 0"/>`,
-			`<path style="-inkscape-font-specification:Sans" d="M0 0" fill="red"/>`},
+		{`<path style="fill:red;isolation:isolate" d="M0 0"/>`,
+			`<path style="isolation:isolate" d="M0 0" fill="red"/>`},
+		// Quoted values stay in style while the rest moves out.
+		{`<path style="font-family:'A;B';fill:#000000;stroke:red" d="M0 0"/>`,
+			`<path style="font-family:'A;B'" d="M0 0" stroke="red"/>`},
 		// A style-set property overrides an existing attribute: the dead
 		// attribute value is replaced.
 		{`<path fill="blue" style="fill:red" d="M0 0"/>`,
