@@ -9,8 +9,8 @@ import (
 	"github.com/Gheop/silk/internal/raster"
 )
 
-// OptimizeImages recompresses PNG images embedded as base64 data URIs,
-// keeping every decoded pixel, and drops the line breaks inside the
+// OptimizeImages recompresses PNG and JPEG images embedded as base64 data
+// URIs, keeping every decoded pixel, and drops the line breaks inside the
 // base64 text. The cache spares the later rounds of the pipeline.
 func OptimizeImages(doc *dom.Node, cache *PathCache) {
 	type target struct {
@@ -57,14 +57,15 @@ func OptimizeImages(doc *dom.Node, cache *PathCache) {
 	}
 }
 
-// imageDataURI reports whether v is a base64 PNG data URI.
+// imageDataURI reports whether v is a base64 PNG or JPEG data URI.
 func imageDataURI(v string) bool {
 	head, _, ok := strings.Cut(v, ",")
 	if !ok || len(head) > 64 {
 		return false
 	}
 	head = strings.ToLower(strings.TrimSpace(head))
-	return strings.HasSuffix(head, ";base64") && strings.HasPrefix(head, "data:image/png")
+	return strings.HasSuffix(head, ";base64") &&
+		(strings.HasPrefix(head, "data:image/png") || strings.HasPrefix(head, "data:image/jpeg") || strings.HasPrefix(head, "data:image/jpg"))
 }
 
 // imageMemory bounds the decoded image data held at once across the images
@@ -121,7 +122,12 @@ func recompressDataURI(v string, budget *weightedSem) string {
 	}
 	w := budget.acquire(raster.WorkingSet(img))
 	defer budget.release(w)
+	// The payload's own signature decides: a data URI's media type can be
+	// wrong, and each optimizer refuses what is not its format.
 	out, ok := raster.OptimizePNG(img)
+	if !ok {
+		out, ok = raster.OptimizeJPEG(img)
+	}
 	if !ok {
 		out = img
 	}

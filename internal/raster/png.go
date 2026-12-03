@@ -321,7 +321,8 @@ func samePixels(got []byte, e, orig encoding, w, h, channels int, trns []byte) b
 	return true
 }
 
-// WorkingSet estimates the memory OptimizePNG needs for an image, from its header alone: a few copies of the decoded rows. It
+// WorkingSet estimates the memory OptimizePNG or OptimizeJPEG needs for
+// an image, from its header alone: a few copies of the decoded rows. It
 // returns 0 for an image they would refuse anyway.
 func WorkingSet(img []byte) int {
 	if bytes.HasPrefix(img, pngSignature) && len(img) >= 33 && string(img[12:16]) == "IHDR" {
@@ -332,6 +333,11 @@ func WorkingSet(img []byte) int {
 			return 0
 		}
 		return int(raw) * 3
+	}
+	if len(img) > 2 && img[0] == 0xFF && img[1] == 0xD8 {
+		// The token stream, reserved at three 6-byte tokens per
+		// compressed byte, and the rewritten scan.
+		return len(img) * 20
 	}
 	return 0
 }
