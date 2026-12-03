@@ -60,9 +60,10 @@ type Options struct {
 
 	// KeepUnusedCSS keeps the style rules that no element of the document
 	// can match. By default they go: every selector of the rule needs a
-	// class or an id that no element carries. Turn it on when the SVG is
-	// inlined into an HTML page whose own classes or ids those rules may
-	// target.
+	// class or an id that no element carries. It also keeps the color and
+	// text properties that nothing in the document reads, since the page's
+	// CSS may (fill:currentColor, stroke-width:.1em). Turn it on when the
+	// SVG is inlined into an HTML page that may style it.
 	KeepUnusedCSS bool
 }
 
@@ -128,6 +129,7 @@ func optimizeOnce(svg []byte, opts Options, cache *pass.PathCache) ([]byte, erro
 		return nil, err
 	}
 	refs := pass.Analyze(doc)
+	refs.PageCSS = opts.KeepUnusedCSS
 	prec := pathPrecision(opts, doc)
 	if !opts.KeepUnusedCSS {
 		pass.PruneStyles(doc, refs)

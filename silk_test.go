@@ -144,6 +144,27 @@ func TestKeepUnusedCSS(t *testing.T) {
 	}
 }
 
+func TestKeepUnusedCSSKeepsPagePaint(t *testing.T) {
+	// A host page's CSS (.icon{fill:currentColor;stroke-width:.1em}) can
+	// read color and font-size where nothing in the document does.
+	in := []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" color="red"><g color="blue"><path class="icon" style="font-size:4px;fill:red" d="M0 0h10v10H0z"/></g><path color="green" d="M0 0h5v5H0z"/></svg>`)
+	opts := DefaultOptions()
+	out, err := Optimize(in, opts)
+	if err != nil || bytes.Contains(out, []byte("color=")) || bytes.Contains(out, []byte("font-size")) {
+		t.Fatalf("standalone: unread color or font-size kept: %s (%v)", out, err)
+	}
+	opts.KeepUnusedCSS = true
+	out, err = Optimize(in, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`color="red"`, `color="blue"`, `color="green"`, `font-size`} {
+		if !bytes.Contains(out, []byte(want)) {
+			t.Errorf("KeepUnusedCSS dropped %s: %s", want, out)
+		}
+	}
+}
+
 func TestDefaultOptions(t *testing.T) {
 	o := DefaultOptions()
 	if o.Precision != 3 || !o.Multipass || !o.RemoveGeneratedIDs || o.LooseRounding || o.RemoveEditorOnly {

@@ -21,6 +21,12 @@ type Refs struct {
 	// are disabled wholesale.
 	HasStylesheet bool
 
+	// PageCSS is set by the caller when the SVG may be inlined into an HTML
+	// page whose own CSS can style its elements (Options.KeepUnusedCSS).
+	// Such a rule may read properties that nothing in the document reads,
+	// like color through currentColor or font-size through em.
+	PageCSS bool
+
 	// HasUse is set when any <use> exists: a subtree can then be re-rendered
 	// under different inherited properties.
 	HasUse bool

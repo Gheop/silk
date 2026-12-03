@@ -125,7 +125,7 @@ var exactNumericProps = map[string]bool{
 // configured precision.
 func OptimizePresentation(doc *dom.Node, refs *Refs, prec int) {
 	var colorUsers map[*dom.Node]bool
-	if !refs.Dynamic() && hasColorAttr(doc) {
+	if !refs.Dynamic() && !refs.PageCSS && hasColorAttr(doc) {
 		colorUsers = map[*dom.Node]bool{}
 		markColorUsers(doc, colorUsers)
 	}
@@ -306,7 +306,7 @@ func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int) {
 		}
 		return false
 	}
-	noText := !refs.Dynamic() && textlessShape(n) && !usesFontUnits(n)
+	noText := !refs.Dynamic() && !refs.PageCSS && textlessShape(n) && !usesFontUnits(n)
 	// kept holds the declarations that must stay in the style, moves those
 	// an attribute can carry.
 	var kept, moves []decl
@@ -565,7 +565,7 @@ func usesFontUnits(n *dom.Node) bool {
 // that holds no text. An attribute selector or a script could observe
 // them, so a dynamic document keeps them.
 func dropTextProps(n *dom.Node, refs *Refs) {
-	if refs.Dynamic() || !textlessShape(n) || usesFontUnits(n) {
+	if refs.Dynamic() || refs.PageCSS || !textlessShape(n) || usesFontUnits(n) {
 		return
 	}
 	for i := len(n.Attrs) - 1; i >= 0; i-- {
