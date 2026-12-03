@@ -307,7 +307,9 @@ func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int) {
 		return false
 	}
 	noText := !refs.Dynamic() && textlessShape(n) && !usesFontUnits(n)
-	var kept []decl
+	// kept holds the declarations that must stay in the style, moves those
+	// an attribute can carry.
+	var kept, moves []decl
 	for _, d := range decls {
 		if strings.HasPrefix(strings.ToLower(d.prop), "-inkscape-") {
 			// Inkscape's private properties (-inkscape-stroke,
@@ -360,10 +362,27 @@ func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int) {
 		// does not. Without a stylesheet they are equivalent, and the
 		// attribute form is shorter.
 		if !refs.Dynamic() && presentationProps[d.prop] && !inPinnedFamily(d.prop) {
-			n.SetAttr(d.prop, d.val)
+			moves = append(moves, d)
 			continue
 		}
 		kept = append(kept, d)
+	}
+	if len(kept) > 0 {
+		// A style written with DTD entities (style="&st1;") comes out
+		// expanded once rewritten: when the declarations that must stay
+		// already outgrow it, the whole style stays as written.
+		size := declsLen(kept) + 9 // ` style="…"`
+		for _, d := range moves {
+			size += len(d.prop) + len(d.val) + 4 // ` prop="v"`
+		}
+		if raw := n.EntityAttrLen("style"); raw > 0 && size > raw {
+			return
+		}
+	}
+	// Presentation attributes are what the later passes read (defaults,
+	// stroke analysis, merging), so they leave the style even when it stays.
+	for _, d := range moves {
+		n.SetAttr(d.prop, d.val)
 	}
 	if len(kept) == 0 {
 		n.RemoveAttr("style")
@@ -381,6 +400,18 @@ func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int) {
 	if s := b.String(); s != v {
 		n.SetAttr("style", s)
 	}
+}
+
+// declsLen returns the length of decls written as a style value.
+func declsLen(decls []decl) int {
+	l := 0
+	for i, d := range decls {
+		if i > 0 {
+			l++
+		}
+		l += len(d.prop) + 1 + len(d.val)
+	}
+	return l
 }
 
 // hasColorAttr reports whether any element carries a color attribute: the

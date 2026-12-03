@@ -381,3 +381,12 @@ func TestDropUnusedColor(t *testing.T) {
 		}
 	}
 }
+
+func TestEntityStyleStaysWhenShorter(t *testing.T) {
+	// The DTD compresses a style that must stay (a quoted font name):
+	// rewritten, it would come out expanded and longer.
+	in := `<!DOCTYPE svg [<!ENTITY a "fill:#E52524;font-family:'A';">]><svg><text style="&a;">x</text></svg>`
+	if got := runPresentation(t, in, 3); !strings.Contains(got, `style="&a;"`) {
+		t.Errorf("entity style expanded: %s", got)
+	}
+}

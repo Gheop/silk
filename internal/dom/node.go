@@ -88,6 +88,39 @@ func (n *Node) AttrValue(name string) (string, bool) {
 	return "", false
 }
 
+// EntityAttrLen returns how many bytes the named attribute takes as
+// written, separator included, when that text refers to an entity the
+// document type declares (&st1;) beyond the five XML predefines; 0
+// otherwise. Such a value is compressed by the DTD: rewritten, it comes out
+// expanded.
+func (n *Node) EntityAttrLen(name string) int {
+	for i := range n.Attrs {
+		if n.Attrs[i].Name != name {
+			continue
+		}
+		raw := n.Attrs[i].raw
+		if n.Attrs[i].modified {
+			return 0
+		}
+		for j := 0; j+1 < len(raw); j++ {
+			if raw[j] != '&' || raw[j+1] == '#' {
+				continue
+			}
+			end := j + 1
+			for end < len(raw) && raw[end] != ';' && raw[end] != '"' && raw[end] != '\'' {
+				end++
+			}
+			switch string(raw[j+1 : end]) {
+			case "amp", "lt", "gt", "quot", "apos":
+			default:
+				return len(raw)
+			}
+		}
+		return 0
+	}
+	return 0
+}
+
 // HasAttr reports whether the named attribute is present.
 func (n *Node) HasAttr(name string) bool {
 	for i := range n.Attrs {
