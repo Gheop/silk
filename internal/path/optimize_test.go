@@ -60,6 +60,27 @@ func TestOptimizeEncodingChoices(t *testing.T) {
 			exact,
 			"M0 0c10 10 20 10 30 0s20-10 30 0",
 		},
+		// A fill closes its subpaths itself: a last line back to the start
+		// becomes z, and a z goes when the path ends or the next moveto is
+		// no longer without it. Strokable paths keep both.
+		{
+			"M10 10H30V30H10V10M60 10H80V30H60V10",
+			Options{Precision: -1, RemoveNoops: true},
+			"M10 10h20v20H10zm50 0h20v20H60",
+		},
+		{"M10 10H30V30H10V10", exact, "M10 10h20v20H10V10"},
+		{
+			"M0 0C5 5 5 0 0 0ZM9 9H10V10Z",
+			Options{Precision: -1, RemoveNoops: true},
+			"M0 0c5 5 5 0 0 0M9 9h1v1",
+		},
+		{"M0 0C5 5 5 0 0 0ZM9 9H10V10Z", exact, "M0 0c5 5 5 0 0 0zM9 9h1v1z"},
+		// A line back to the start before more drawing stays a line.
+		{
+			"M0 0H10V10H0V0L5 5",
+			Options{Precision: -1, RemoveNoops: true},
+			"M0 0h10v10H0V0l5 5",
+		},
 		// Smooth quadratic.
 		{"M0 0Q5 5 10 0Q15 -5 20 0", exact, "M0 0q5 5 10 0t10 0"},
 		// First cubic with control at the current point is smooth too.
@@ -110,7 +131,7 @@ func TestOptimizeNoopRemoval(t *testing.T) {
 		// Zero-length curve drops when nothing reflects off it.
 		{"M0 0C0 0 0 0 0 0L5 5", on, "M0 0l5 5"},
 		// The subpath start moves with a replaced moveto.
-		{"M1 1M2 2l1 1z", on, "M2 2l1 1z"},
+		{"M1 1M2 2l1 1zl3 0", on, "M2 2l1 1zh3"},
 	}
 	for _, tc := range cases {
 		if got := opt(t, tc.in, tc.o); got != tc.want {

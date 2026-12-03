@@ -150,7 +150,7 @@ func TestMergePathsSeparatesByHulls(t *testing.T) {
 	// Two triangles share a box but lie on either side of its diagonal,
 	// 0.74 apart: at 3 decimals their hulls clear the 0.2 margin.
 	in := `<svg><path fill="red" d="M0 0h10L0 9z"/><path fill="red" d="M10 10H0l10-9z"/></svg>`
-	want := `<svg><path fill="red" d="M0 0h10L0 9zM10 10H0l10-9z"/></svg>`
+	want := `<svg><path fill="red" d="M0 0h10L0 9M10 10H0l10-9"/></svg>`
 	if got := merge(in, 3); got != want {
 		t.Errorf("got %s\nwant %s", got, want)
 	}

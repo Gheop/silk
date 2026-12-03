@@ -106,6 +106,11 @@ func run(cs []Cmd, o Options, collect bool) ([]byte, []Cmd) {
 		st.nextRefl = i+1 < len(cs) && isSmooth(cs[i+1].Op)
 		st.nextClose = i+1 < len(cs) && (cs[i+1].Op|0x20) == 'z'
 		st.nextLine = i+1 < len(cs) && strings.IndexByte("lhv", cs[i+1].Op|0x20) >= 0
+		st.nextMove = i+1 == len(cs) || cs[i+1].Op|0x20 == 'm'
+		st.nextCmd = Cmd{}
+		if i+1 < len(cs) {
+			st.nextCmd = cs[i+1]
+		}
 		st.nextVX, st.nextVY, st.nextVOK = 0, 0, false
 		if i+1 < len(cs) {
 			v := vt.next(cs[i+1])
@@ -243,6 +248,8 @@ type state struct {
 	nextRefl   bool
 	nextClose  bool
 	nextLine   bool // the next command is a straight segment
+	nextMove   bool // a moveto or the end of the path comes next
+	nextCmd    Cmd  // the next input command; Op 0 at the end
 	// absOnly restricts the next emitted command to its absolute forms:
 	// the point closing a stroked subpath, which a consumer summing
 	// relative offsets in float32 would land an ulp off the start.
@@ -877,11 +884,52 @@ func (st *state) closePath() {
 		// Duplicate close of an already-closed subpath.
 		st.cx, st.cy = st.sx, st.sy
 		return
+	} else if st.o.RemoveNoops && st.nextMove && st.closeIsSpare() {
+		// A fill closes every subpath itself: the close only moves the
+		// current point back to the start, which no later command needs
+		// when the next moveto is as short from the end.
+		st.cx, st.cy = st.sx, st.sy
+		st.open = false
+		return
 	}
 	st.choose(append(st.candBuf[:0], cand{op: 'z', endX: st.esx, endY: st.esy}))
 	st.cx, st.cy = st.sx, st.sy
 	st.prevCubic, st.prevQuad = false, false
 	st.open = false
+}
+
+// closeIsSpare reports whether dropping the close of a filled subpath costs
+// nothing: the path ends, the subpath already ends on its start, or the
+// next moveto written from the end is no longer than z plus the moveto
+// written from the start.
+func (st *state) closeIsSpare() bool {
+	if st.nextCmd.Op == 0 || st.ecx == st.esx && st.ecy == st.esy {
+		return true
+	}
+	if st.prec < 0 || len(st.nextCmd.Args) < 2 {
+		return false
+	}
+	x, y := st.nextCmd.Args[0], st.nextCmd.Args[1]
+	if st.nextCmd.Op == 'm' {
+		// Relative to the input's current point, which the close returns
+		// to the subpath start.
+		x, y = st.sx+x, st.sy+y
+	}
+	moveLen := func(bx, by float64) int {
+		abs := pairLen(st.q(x), st.q(y), st.prec)
+		return min(abs, pairLen(st.q(x)-bx, st.q(y)-by, st.prec))
+	}
+	return moveLen(st.ecx, st.ecy) <= 1+moveLen(st.esx, st.esy)
+}
+
+// pairLen estimates the text length of a coordinate pair.
+func pairLen(a, b float64, prec int) int {
+	var buf [64]byte
+	n := len(formatNumber(buf[:0], a, prec)) + len(formatNumber(buf[:0], b, prec))
+	if b >= 0 {
+		n++ // a separator unless the sign provides one
+	}
+	return n
 }
 
 // refCur returns the point the consumer would be at before the next emitted
@@ -924,6 +972,20 @@ func (st *state) lineTo(x, y float64) {
 	et := st.endpointFor(x, y)
 	lp := et.withMin(st.linePrec(et.x-st.ecx, et.y-st.ecy))
 	tl := tolAt(lp)
+	if st.o.RemoveNoops && st.nextMove && !st.nextRefl && st.open &&
+		math.Abs(st.esx-x) <= tl && math.Abs(st.esy-y) <= tl {
+		// A fill closes the subpath with this very segment: z draws it in
+		// one byte, from the emitted start, within the rounding budget, and
+		// the implicit close draws it in none when the current point is
+		// not needed back at the start.
+		if !st.closeIsSpare() {
+			st.choose(append(st.candBuf[:0], cand{op: 'z', endX: st.esx, endY: st.esy}))
+		}
+		st.cx, st.cy = x, y
+		st.prevCubic, st.prevQuad = false, false
+		st.open = false
+		return
+	}
 	st.nn = 0
 	ix, qx := st.num(et.x, lp)
 	iy, qy := st.num(et.y, lp)

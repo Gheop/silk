@@ -20,9 +20,9 @@ func foldDoc(t *testing.T, in string) string {
 func TestFoldTranslateIntoPath(t *testing.T) {
 	cases := []struct{ name, in, want string }{
 		{"lines", `<svg><path transform="translate(10 20)" d="M0 0H5V5L0 5z"/></svg>`,
-			`<svg><path d="M10 20h5v5h-5z"/></svg>`},
+			`<svg><path d="M10 20h5v5h-5"/></svg>`},
 		{"leading relative moveto", `<svg><path transform="translate(10 20)" d="m1 1 4 0 0 4z"/></svg>`,
-			`<svg><path d="M11 21h4v4z"/></svg>`},
+			`<svg><path d="M11 21h4v4"/></svg>`},
 		{"curves and arcs", `<svg><path transform="translate(100 0)" d="M0 0C0 10 10 10 10 0S20-10 20 0Q25 5 30 0T40 0A5 5 0 0 1 50 0"/></svg>`,
 			`<svg><path d="M100 0c0 10 10 10 10 0s10-10 10 0q5 5 10 0t10 0a5 5 0 0110 0"/></svg>`},
 	}
