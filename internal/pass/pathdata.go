@@ -210,7 +210,7 @@ func pathOptions(refs *Refs, n *dom.Node, prec int, docSafe bool) pathMode {
 		// that concretely carry markers keep exact coordinates.
 		return pathMode{prec: -1}
 	}
-	dashSafe := dashSafeElement(refs, n)
+	dashSafe := dashSafeElement(refs, n) || unstrokedElement(refs, n)
 	if !dashSafe && prec >= 0 {
 		prec = min(prec+dashBump(n), 10)
 	}
@@ -462,6 +462,24 @@ func dashSafeElement(refs *Refs, n *dom.Node) bool {
 		}
 	}
 	return true
+}
+
+// unstrokedElement reports whether the element provably paints no stroke,
+// so that its stroke-dasharray draws nothing: no stroke on it or an
+// ancestor, and nothing that could supply one later (a stylesheet, page
+// CSS, a <use> re-rendering it under other inherited properties, script
+// or animation).
+func unstrokedElement(refs *Refs, n *dom.Node) bool {
+	if refs.HasStylesheet || refs.PageCSS || refs.HasUse || refs.Dynamic() {
+		return false
+	}
+	for e := n; e != nil && e.Kind == dom.KindElement; e = e.Parent {
+		if refs.Animates(e, func(p string) bool { return p == "stroke" }) {
+			return false
+		}
+	}
+	stroked, _, ok := strokeInfo(n)
+	return ok && !stroked
 }
 
 // markerSafeElement reports whether the element provably carries no markers:

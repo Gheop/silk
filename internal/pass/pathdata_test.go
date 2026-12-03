@@ -186,6 +186,26 @@ func TestScaleBumpShrinks(t *testing.T) {
 	}
 }
 
+func TestDashesOfUnstrokedPathsNeedNoDecimals(t *testing.T) {
+	// A dash pattern on a path nothing strokes draws nothing: plain
+	// precision. A stroke from an ancestor, a <use> or an animation keeps
+	// the dash decimals.
+	// Long enough for the dash bump: past ten segments per subpath.
+	d := `d="M1.23456 1.23456` + strings.Repeat("l1 2", 100) + `"`
+	for _, c := range []struct{ in, want string }{
+		{`<svg viewBox="0 0 100 100"><path stroke-dasharray="1 2" ` + d + `/></svg>`, "M1.235 1.235"},
+		{`<svg viewBox="0 0 100 100"><g stroke="red"><path stroke-dasharray="1 2" ` + d + `/></g></svg>`, "M1.2346 1.2346"},
+		{`<svg viewBox="0 0 100 100"><path id="p" stroke-dasharray="1 2" ` + d + `/><use href="#p" stroke="red"/></svg>`, "M1.2346 1.2346"},
+		{`<svg viewBox="0 0 100 100"><path stroke-dasharray="1 2" ` + d + `><set attributeName="stroke" to="red"/></path></svg>`, "M1.2346 1.2346"},
+	} {
+		doc := parse(t, c.in)
+		OptimizePaths(doc, Analyze(doc), 3, NewPathCache())
+		if got := string(dom.Serialize(doc)); !strings.Contains(got, `d="`+c.want) {
+			t.Errorf("%s: got %q, want d=%q...", c.in, got, c.want)
+		}
+	}
+}
+
 func TestScaleBumpShrinkKeepsADecimalOnShapes(t *testing.T) {
 	// Under ×0.0001 a shape's geometry keeps one decimal: rounding a
 	// radius to an integer could zero it, and a negative precision would
