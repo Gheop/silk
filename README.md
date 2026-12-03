@@ -13,9 +13,9 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk v0.12.1, one machine:
+diagrams and icons), silk v0.13.0, one machine:
 
-- **Size.** Output is 63.1 % of the input in total, 57.0 % per-file median.
+- **Size.** Output is 62.6 % of the input in total, 56.7 % per-file median.
   svgo 4.1.0 reaches 65.6 % and 57.0 %.
 - **Fidelity.** All 100 files pass the pixel gate described in
   [Development and tests](#development-and-tests). svgo 4.1.0 fails 9 of
@@ -142,14 +142,15 @@ out, err := silk.Optimize(svgBytes, silk.Options{Precision: 3, Multipass: true})
 | `Multipass` | `bool` | at most 4 rounds | The pipeline reruns until its output stops changing, which makes the result idempotent. `Multipass` raises the bound to `MaxPasses`. |
 | `MaxPasses` | `int` | 8 when `Multipass` is set | Upper bound on rounds, capped at 64. |
 | `RemoveGeneratedIDs` | `bool` | off | Drops ids that an editor numbered (`path1234`, `g5678-3`, `XMLID_12_`) when nothing in the document references them. Named ids stay. Turn it off when another file or a page may link to such an id. |
+| `RemoveUnusedIDs` | `bool` | off | Also drops named ids (`icon-home`, `logo`) that nothing in the document references, like svgo. Turn it on only when no other file or page links into the SVG (`sprite.svg#icon-home`). |
 | `LooseRounding` | `bool` | off | Lets a coordinate drop its last decimal when the error stays under 0.9 unit of that decimal, like svgo's default rounding, instead of half a unit. About twice the geometric error for smaller path data. Arcs, tiny segments and closing points keep plain rounding. |
 | `RemoveEditorOnly` | `bool` | off | Deletes content that only an editor draws: Inkscape flowed text (`flowRoot`) and mesh gradients. Browsers, resvg and librsvg render none of it; a file reopened in Inkscape loses that text and those gradients. |
 | `KeepUnusedCSS` | `bool` | off | Keeps the style rules whose every selector needs a class or an id that no element carries. Turn it on when an HTML page that inlines the SVG may set those classes or ids. |
 
 `DefaultOptions()` returns
 `{Precision: 3, Multipass: true, RemoveGeneratedIDs: true}`: loose
-rounding (more geometric error) and editor-only removal (loses Inkscape
-content) stay off. The zero value of `Options`
+rounding (more geometric error), editor-only removal (loses Inkscape
+content) and named-id removal (breaks outside links) stay off. The zero value of `Options`
 is safe: exact numbers, every id kept, and at most 4 rounds.
 
 ### CLI flags
@@ -160,6 +161,7 @@ is safe: exact numbers, every id kept, and at most 4 rounds.
 | `-transform-precision N` | `0` | Decimal places for transform translations. `0` keeps exact values. |
 | `-single-pass` | off | Allows at most 4 rounds to reach a stable output instead of 8. |
 | `-keep-ids` | off | Keeps editor-generated ids (`path1234`, `g5678`) that nothing in the document references. |
+| `-remove-unused-ids` | off | Also deletes named ids that nothing in the document references. Breaks links from other files, like `sprite.svg#icon`. |
 | `-loose-rounding` | off | Lets coordinates drop a decimal when the error stays under 0.9 unit of it, like svgo. |
 | `-remove-editor-only` | off | Deletes content only Inkscape draws (`flowRoot` text, mesh gradients). |
 | `-keep-unused-css` | off | Keeps style rules that need a class or id no element carries. |
@@ -170,7 +172,9 @@ The library and the CLI read no environment variables.
 
 - **Path data.** Shortest number forms and separators, absolute or
   relative per command, shorthands (`H`, `V`, `S`, `T`, implicit repeats).
-  Flat curves become lines, collinear lines fold. A plain `translate` on
+  Flat curves become lines, collinear lines fold. A path that is only
+  filled lets the fill close its subpaths: a last line back to the start
+  becomes `z` or goes, and a spare `z` goes. A plain `translate` on
   a path moves into its coordinates. Rounding tracks its error against
   the emitted point, so it never drifts.
 - **Shapes.** `line`, sharp `rect`, `polyline` and `polygon` become paths
@@ -249,10 +253,10 @@ the smallest output is in bold). The "silk + options" column adds
 
 | File | Input | silk | silk + options | svgo |
 |---|---:|---:|---:|---:|
-| 2024-08-17…ReconstHisto-d.svg | 1.6 MiB | 31.2 % | **30.6 %** | 43.4 % |
-| OSSMS-Vaivre.svg | 5.3 MiB | 36.0 % | **35.5 %** | 50.6 % |
-| SFI.svg ¹ | 2.3 MiB | 56.6 % | 55.4 % | **52.9 %** |
-| Coloriage-TDF-Citadelle.svg | 514 KiB | 32.9 % | **32.4 %** | 47.3 % |
+| 2024-08-17…ReconstHisto-d.svg | 1.6 MiB | 30.7 % | **30.0 %** | 43.4 % |
+| OSSMS-Vaivre.svg | 5.3 MiB | 35.4 % | **34.9 %** | 50.6 % |
+| SFI.svg ¹ | 2.3 MiB | 56.1 % | 54.9 % | **52.9 %** |
+| Coloriage-TDF-Citadelle.svg | 514 KiB | 32.3 % | **31.8 %** | 47.3 % |
 | Ruler_illustration.svg | 52 KiB | **37.2 %** | **37.2 %** | 37.7 % |
 | CrystalTreeofLife_SVG.svg | 593 KiB | 11.7 % | 11.5 % | **11.0 %** |
 | Jade_dragon.svg | 211 KiB | 39.9 % | 39.6 % | **33.6 %** |
@@ -261,10 +265,10 @@ the smallest output is in bold). The "silk + options" column adds
 | Le_Fritkot_BW.svg | 304 KiB | 57.6 % | 56.7 % | **53.6 %** |
 | Fuehrung.svg | 333 KiB | **55.1 %** | **55.1 %** | fails to parse |
 | Pedro_&_Inês_Folktale_Infographic.svg | 2.6 MiB | **97.1 %** | **97.1 %** | 97.2 % |
-| NWU_Type_III_AOR_2_Swatch.svg | 2.0 MiB | **82.3 %** | **82.3 %** | 83.1 % |
-| **Whole corpus (100 files)** | 42.3 MiB | 63.1 % | **62.8 %** | 65.6 % |
-| **Per-file median** | | 57.0 % | **56.15 %** | 57.0 % |
-| **Files smaller than svgo's output** | | 40 | 42 | |
+| NWU_Type_III_AOR_2_Swatch.svg | 2.0 MiB | **82.0 %** | **82.0 %** | 83.1 % |
+| **Whole corpus (100 files)** | 42.3 MiB | 62.6 % | **62.4 %** | 65.6 % |
+| **Per-file median** | | 56.7 % | **56.0 %** | 57.0 % |
+| **Files smaller than svgo's output** | | 42 | 43 | |
 | **Pixel-gate failures** | | 0 | 0 | 9 |
 
 ¹ svgo's output for `SFI.svg` exceeds the anti-aliasing budget of the pixel
@@ -274,8 +278,8 @@ On the 17,008-file stress corpus, the two options save another 0.25 %. Six
 files newly fail the resvg gate and one passes again; all six come from
 loose rounding.
 
-silk and svgo have the same per-file median, but svgo still writes the
-smaller file for 58 of the 100. Looser rounding closes only about a tenth of the
+silk has the lower per-file median, but svgo still writes the smaller
+file for 55 of the 100. Looser rounding closes only about a tenth of the
 path-data gap. The rest comes from choices silk makes on purpose:
 
 - Tiny segments of stroked paths keep 4 or 5 decimals (one less under a
@@ -368,6 +372,24 @@ hosts millions of freely licensed SVGs; download a mixed sample and point
 MIT, see [LICENSE](LICENSE).
 
 ## Changelog
+
+### v0.13.0: Fills close their own subpaths, named-id removal option (2026-12-03)
+
+- A path that is only filled lets the fill close its subpaths. A last
+  line back to the start becomes `z`, or goes when the next moveto is no
+  longer without it, and a spare `z` goes. Strokable paths keep both,
+  since a close changes their joins. 100-file corpus: −212 KB,
+  FestTempus-Erstein now smaller than svgo's output. Stress corpus:
+  −1.5 MB over 8,741 files.
+- Composed transforms print without float noise:
+  `translate(13.102216999999996)` becomes `translate(13.102217)`.
+- New option `RemoveUnusedIDs` (`-remove-unused-ids`), off by default:
+  also drops named ids that nothing in the document references, like
+  svgo. It breaks links from other files (`sprite.svg#icon`). 100-file
+  corpus: 62.5 % and median 56.2 % with it on; stress corpus −19.5 MB.
+- 100-file corpus: 63.1 % → 62.6 % of input in total, per-file median
+  57.0 % → 56.7 % (svgo: 57.0 %); with both options 62.4 % and 56.0 %.
+  silk writes the smaller file for 42 of the 100 (43 with options).
 
 ### v0.12.1: Inherited miter limits in path merging (2026-12-03)
 
