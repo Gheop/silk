@@ -149,10 +149,10 @@ func OptimizePresentation(doc *dom.Node, refs *Refs, prec int) {
 			if prec >= 0 && bboxRelative(n) {
 				gp = -1 // a fraction of an arbitrary box: no absolute tolerance
 			} else if prec >= 0 {
-				if bump, bok := scaleBump(n); !bok {
+				if bump, bok := scaleBump(refs, n); !bok {
 					gp = -1 // unbounded amplification: reformat exactly
 				} else {
-					gp = min(prec+bump, 8)
+					gp = bumpedPrec(prec, bump)
 				}
 			}
 			for _, name := range names {

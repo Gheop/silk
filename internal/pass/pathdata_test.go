@@ -151,6 +151,53 @@ func TestScaleBumpSeesNestedViewports(t *testing.T) {
 	}
 }
 
+func TestScaleBumpShrinks(t *testing.T) {
+	// Under ×0.25 a local rounding shrinks fourfold: one decimal less
+	// keeps it within the unscaled budget on a large canvas. ×0.5 keeps
+	// all three, and so does ×0.25 on a 43-unit canvas, where a unit is
+	// a dozen pixels at the usual display size.
+	for _, c := range []struct{ viewBox, transform, want string }{
+		{"0 0 1000 800", "scale(.25)", "M1.23 1.23 5 5"},
+		{"0 0 800 1000", "matrix(.26458333 0 0 .26458333 6 5)", "M1.23 1.23 5 5"},
+		{"0 0 1000 1000", "scale(.5)", "M1.235 1.235 5 5"},
+		{"0 0 1000 1000", "scale(.01)", "M1.2 1.2 5 5"},
+		{"0 0 43 20", "scale(.25)", "M1.235 1.235 5 5"},
+		{"0 0 43 20", "scale(.01)", "M1.23 1.23 5 5"},
+	} {
+		in := `<svg viewBox="` + c.viewBox + `"><g transform="` + c.transform + `"><path d="M1.23456 1.23456L5 5"/></g></svg>`
+		doc := parse(t, in)
+		OptimizePaths(doc, Analyze(doc), 3, NewPathCache())
+		if got := string(dom.Serialize(doc)); !strings.Contains(got, `d="`+c.want+`"`) {
+			t.Errorf("%s %s: got %q, want d=%q", c.viewBox, c.transform, got, c.want)
+		}
+	}
+	// Ancestors shrink only what they draw in place: a path a <use>
+	// draws elsewhere, or one inside a clipPath, keeps every decimal.
+	for _, in := range []string{
+		`<svg viewBox="0 0 1000 1000"><g transform="scale(.01)"><path id="p" d="M1.23456 1.23456L5 5"/></g><use href="#p" transform="scale(100)"/></svg>`,
+		`<svg viewBox="0 0 1000 1000"><g id="g" transform="scale(.01)"><path d="M1.23456 1.23456L5 5"/></g><use href="#g" transform="scale(100)"/></svg>`,
+		`<svg viewBox="0 0 1000 1000"><clipPath id="c"><g transform="scale(.01)"><path d="M1.23456 1.23456L5 5"/></g></clipPath><rect width="9" height="9" clip-path="url(#c)"/></svg>`,
+	} {
+		doc := parse(t, in)
+		OptimizePaths(doc, Analyze(doc), 3, NewPathCache())
+		if got := string(dom.Serialize(doc)); !strings.Contains(got, `d="M1.235 1.235 5 5"`) {
+			t.Errorf("shrunk a path drawn by reference: %q", got)
+		}
+	}
+}
+
+func TestScaleBumpShrinkKeepsADecimalOnShapes(t *testing.T) {
+	// Under ×0.0001 a shape's geometry keeps one decimal: rounding a
+	// radius to an integer could zero it, and a negative precision would
+	// mean "exact".
+	in := `<svg viewBox="0 0 1000 1000"><g transform="scale(.0001)"><circle cx="1.23456" cy="2" r=".23456"/></g></svg>`
+	doc := parse(t, in)
+	OptimizePresentation(doc, Analyze(doc), 3)
+	if got := string(dom.Serialize(doc)); !strings.Contains(got, `cx="1.2"`) || !strings.Contains(got, `r=".2"`) {
+		t.Errorf("got %q, want cx=1.2 r=.2", got)
+	}
+}
+
 func TestPathOptionsLinearInSiblings(t *testing.T) {
 	// The marker and dash guards walk ancestors for every path; looking at
 	// each ancestor's children while doing so made a parent with tens of

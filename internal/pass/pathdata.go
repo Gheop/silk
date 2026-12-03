@@ -197,11 +197,11 @@ func pathOptions(refs *Refs, n *dom.Node, prec int, docSafe bool) pathMode {
 		return pathMode{prec: prec}
 	}
 	if prec >= 0 {
-		bump, ok := scaleBump(n)
+		bump, ok := scaleBump(refs, n)
 		if !ok {
 			return pathMode{prec: -1} // unbounded amplification: keep exact
 		}
-		prec = min(prec+bump, 8)
+		prec = bumpedPrec(prec, bump)
 	}
 	if !markerSafeElement(refs, n) {
 		// An orient="auto" marker takes its rotation from vertex tangents,
@@ -210,17 +210,18 @@ func pathOptions(refs *Refs, n *dom.Node, prec int, docSafe bool) pathMode {
 		// that concretely carry markers keep exact coordinates.
 		return pathMode{prec: -1}
 	}
-	if !dashSafeElement(refs, n) && prec >= 0 {
+	dashSafe := dashSafeElement(refs, n)
+	if !dashSafe && prec >= 0 {
 		prec = min(prec+dashBump(n), 10)
 	}
-	if underFilter(n) || !dashSafeElement(refs, n) {
+	if underFilter(n) || !dashSafe {
 		// A filter's primitives sample relative to the geometry, so segment
 		// removal and vertex merging (which can change the tight bbox) stay
 		// off; plain coordinate rounding measures within tolerance even
 		// through feTurbulence on the corpus. The same holds for dashes.
 		// Under a filter a round stroke still moves with the path; dashes
 		// cut it at points that depend on the path length.
-		if !dashSafeElement(refs, n) {
+		if !dashSafe {
 			return pathMode{prec: prec}
 		}
 		return pathMode{prec: prec, round: docSafe && roundStrokeElement(n), thin: docSafe && thinStrokeElement(n, prec)}
@@ -289,9 +290,28 @@ func thinStrokeElement(n *dom.Node, prec int) bool {
 // a 0.1-unit displacement in the viewport. The bound is the product of the
 // max column norms of every transform in scope; an unparseable transform
 // reports ok=false (no bound at all).
-func scaleBump(n *dom.Node) (int, bool) {
+func scaleBump(refs *Refs, n *dom.Node) (int, bool) {
 	s := 1.0
+	var root *dom.Node
+	// The ancestors are the rendering chain only for content drawn in
+	// place: a referenced element (a <use> elsewhere draws it under its
+	// own transforms) or one inside a container drawn by reference is
+	// never shrunk by them. Extra decimals stay harmless there; fewer
+	// would not.
+	inPlace := true
 	for e := n; e != nil && e.Kind == dom.KindElement; e = e.Parent {
+		root = e
+		if inPlace && e != n {
+			switch localName(e.Name) {
+			case "defs", "clipPath", "mask", "pattern", "marker", "symbol":
+				inPlace = false
+			}
+		}
+		if inPlace && e.HasAttr("id") {
+			if id, ok := e.AttrValue("id"); !ok || refs.UsedID(id) {
+				inPlace = false
+			}
+		}
 		// A CSS transform in inline style is a scale this scan does not
 		// parse: no bound.
 		if v, ok := e.AttrValue("style"); e.HasAttr("style") && (!ok || strings.Contains(v, "transform")) {
@@ -322,13 +342,61 @@ func scaleBump(n *dom.Node) (int, bool) {
 	// Scales up to ×4 keep the displacement of a half-thousandth rounding
 	// under two thousandths of a unit — below anything the pixel gate can
 	// see. Beyond that, one decimal per decade.
-	s /= 4
 	bump := 0
-	for s > 1 && bump < 8 {
-		s /= 10
+	for up := s / 4; up > 1 && bump < 8; up /= 10 {
 		bump++
 	}
+	if bump > 0 {
+		return bump, true
+	}
+	// A shrinking subtree spends a decimal less per decade, within two
+	// budgets: the same two thousandths of a unit, and the error the
+	// requested precision makes on a hundred-unit canvas, measured as a
+	// fraction of the image. The second keeps small canvases (a 43-unit
+	// logo drawn at ×0.26) at full precision: there a unit is a dozen
+	// pixels, and the dropped decimal flipped anti-aliased edges along
+	// whole glyph outlines.
+	if !inPlace || s <= 0 || s*10 > 4 {
+		return 0, true
+	}
+	limit := min(4, rootSpan(root)/100)
+	for down := s * 10; down <= limit && bump > -8; down *= 10 {
+		bump--
+	}
 	return bump, true
+}
+
+// bumpedPrec applies a scaleBump result to a precision, keeping at least
+// one decimal: a shrink only ever trades decimals the scale makes
+// invisible, and a negative result would read as "exact".
+func bumpedPrec(prec, bump int) int {
+	return max(min(prec+bump, 8), min(prec, 1))
+}
+
+// rootSpan returns the larger side of the root svg's viewBox, or of its
+// width and height without one; 0 when unknown.
+func rootSpan(root *dom.Node) float64 {
+	if root == nil || localName(root.Name) != "svg" {
+		return 0
+	}
+	if vb, ok := root.AttrValue("viewBox"); ok {
+		f := strings.FieldsFunc(strings.TrimSpace(vb), func(r rune) bool { return r == ' ' || r == ',' || r == '\t' || r == '\n' })
+		if len(f) != 4 {
+			return 0
+		}
+		w, err1 := strconv.ParseFloat(f[2], 64)
+		h, err2 := strconv.ParseFloat(f[3], 64)
+		if err1 != nil || err2 != nil || math.IsNaN(w+h) {
+			return 0
+		}
+		return max(math.Abs(w), math.Abs(h))
+	}
+	w, ok1 := shapeNum(root, "width")
+	h, ok2 := shapeNum(root, "height")
+	if !ok1 || !ok2 || !root.HasAttr("width") || !root.HasAttr("height") || math.IsNaN(w+h) {
+		return 0
+	}
+	return max(math.Abs(w), math.Abs(h))
 }
 
 // dashBump returns the extra decimals a dashed path needs. A dash pattern
