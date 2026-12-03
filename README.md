@@ -13,10 +13,10 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk v0.11.0, one machine:
+diagrams and icons), silk v0.12.0, one machine:
 
-- **Size.** Output is 63.1 % of the input in total, 56.95 % per-file median.
-  svgo 4.1.0 reaches 65.6 % and 57 %.
+- **Size.** Output is 63.1 % of the input in total, 57.0 % per-file median.
+  svgo 4.1.0 reaches 65.6 % and 57.0 %.
 - **Fidelity.** All 100 files pass the pixel gate described in
   [Development and tests](#development-and-tests). svgo 4.1.0 fails 9 of
   them at the same gate. Three are clear failures: one file it refuses to
@@ -251,7 +251,7 @@ the smallest output is in bold). The "silk + options" column adds
 |---|---:|---:|---:|---:|
 | 2024-08-17…ReconstHisto-d.svg | 1.6 MiB | 31.2 % | **30.6 %** | 43.4 % |
 | OSSMS-Vaivre.svg | 5.3 MiB | 36.0 % | **35.5 %** | 50.6 % |
-| SFI.svg ¹ | 2.3 MiB | 56.4 % | 55.1 % | **52.9 %** |
+| SFI.svg ¹ | 2.3 MiB | 56.6 % | 55.4 % | **52.9 %** |
 | Coloriage-TDF-Citadelle.svg | 514 KiB | 32.9 % | **32.4 %** | 47.3 % |
 | Ruler_illustration.svg | 52 KiB | **37.2 %** | **37.2 %** | 37.7 % |
 | CrystalTreeofLife_SVG.svg | 593 KiB | 11.7 % | 11.5 % | **11.0 %** |
@@ -263,8 +263,8 @@ the smallest output is in bold). The "silk + options" column adds
 | Pedro_&_Inês_Folktale_Infographic.svg | 2.6 MiB | **97.1 %** | **97.1 %** | 97.2 % |
 | NWU_Type_III_AOR_2_Swatch.svg | 2.0 MiB | **82.3 %** | **82.3 %** | 83.1 % |
 | **Whole corpus (100 files)** | 42.3 MiB | 63.1 % | **62.8 %** | 65.6 % |
-| **Per-file median** | | 56.95 % | **56.05 %** | 57 % |
-| **Files smaller than svgo's output** | | 41 | 43 | |
+| **Per-file median** | | 57.0 % | **56.15 %** | 57.0 % |
+| **Files smaller than svgo's output** | | 40 | 42 | |
 | **Pixel-gate failures** | | 0 | 0 | 9 |
 
 ¹ svgo's output for `SFI.svg` exceeds the anti-aliasing budget of the pixel
@@ -274,8 +274,8 @@ On the 17,008-file stress corpus, the two options save another 0.25 %. Six
 files newly fail the resvg gate and one passes again; all six come from
 loose rounding.
 
-silk has the lower per-file median, but svgo still writes the smaller
-file for 57 of the 100. Looser rounding closes only about a tenth of the
+silk and svgo have the same per-file median, but svgo still writes the
+smaller file for 58 of the 100. Looser rounding closes only about a tenth of the
 path-data gap. The rest comes from choices silk makes on purpose:
 
 - Tiny segments of stroked paths keep 4 or 5 decimals (one less under a
@@ -368,6 +368,24 @@ hosts millions of freely licensed SVGs; download a mixed sample and point
 MIT, see [LICENSE](LICENSE).
 
 ## Changelog
+
+### v0.12.0: Inline styles read, cubics kept (2026-12-03)
+
+- An inline `style` that only declares stroke properties, such as the
+  `stroke-width` that outlined text keeps from its font, no longer marks a
+  path as stroked. Only a painted stroke or a marker does. These paths now
+  get the fill treatment and can merge. Stress corpus: 194 files change,
+  −832 KB, and all 194 pass in resvg and Chrome.
+- Removed: cubics that are exact quadratics no longer become `Q`/`T`.
+  Chrome and resvg flatten a quadratic to about 1/8 pixel and a cubic
+  about four times finer, so the swap moved glyph edges of outlined text.
+  64 of the 84 resvg failures of v0.11.0 on the stress corpus now pass,
+  with no new failure in resvg or Chrome. Cost: +0.43 % on the stress
+  corpus.
+- 100-file corpus: 63.1 % of input in total, unchanged; per-file median
+  56.95 % → 57.0 %, the same as svgo; with both options 62.8 % and
+  56.15 %. silk writes the smaller file for 40 of the 100 (42 with
+  options). Time unchanged.
 
 ### v0.11.0: Path merging by convex hulls and under stylesheets (2026-12-03)
 
