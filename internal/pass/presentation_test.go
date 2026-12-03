@@ -356,3 +356,28 @@ func TestPresentationRepeatedAttribute(t *testing.T) {
 		}
 	}
 }
+
+func TestDropUnusedColor(t *testing.T) {
+	cases := []struct{ in, want string }{
+		// Nothing reads color: it goes.
+		{`<svg><path color="#000" fill="red" d="M0 0"/></svg>`, `<svg><path fill="red" d="M0 0"/></svg>`},
+		// currentColor on the element or below keeps it.
+		{`<svg><path color="red" fill="currentColor" d="M0 0"/></svg>`, `<svg><path color="red" fill="currentColor" d="M0 0"/></svg>`},
+		{`<svg><g color="red"><path stroke="CurrentColor" d="M0 0"/></g></svg>`, `<svg><g color="red"><path stroke="CurrentColor" d="M0 0"/></g></svg>`},
+		// currentColor inherited from above resolves against this color.
+		{`<svg><g stroke="currentColor"><g color="green"><path fill="none" d="M0 0"/></g></g></svg>`, `<svg><g stroke="currentColor"><g color="green"><path fill="none" d="M0 0"/></g></g></svg>`},
+		// drop-shadow() without a color shadows in currentColor.
+		{`<svg><circle color="blue" filter="drop-shadow(10 20)" r="5"/></svg>`, `<svg><circle color="blue" filter="drop-shadow(10 20)" r="5"/></svg>`},
+		// HTML text in a foreignObject takes color.
+		{`<svg><g color="red"><foreignObject width="9" height="9"/></g></svg>`, `<svg><g color="red"><foreignObject width="9" height="9"/></g></svg>`},
+		// A <use> may import currentColor.
+		{`<svg><g color="red"><use href="#a"/></g></svg>`, `<svg><g color="red"><use href="#a"/></g></svg>`},
+		// A stylesheet may read it.
+		{`<svg><style>path{fill:currentColor}</style><path color="red" d="M0 0"/></svg>`, `<svg><style>path{fill:currentColor}</style><path color="red" d="M0 0"/></svg>`},
+	}
+	for _, c := range cases {
+		if got := runPresentation(t, c.in, 3); got != c.want {
+			t.Errorf("%s\n got %s\nwant %s", c.in, got, c.want)
+		}
+	}
+}

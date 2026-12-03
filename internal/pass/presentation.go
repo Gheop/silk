@@ -124,12 +124,23 @@ var exactNumericProps = map[string]bool{
 // take their shortest spelling, and numeric attributes round to the
 // configured precision.
 func OptimizePresentation(doc *dom.Node, refs *Refs, prec int) {
+	var colorUsers map[*dom.Node]bool
+	if !refs.Dynamic() && hasColorAttr(doc) {
+		colorUsers = map[*dom.Node]bool{}
+		markColorUsers(doc, colorUsers)
+	}
 	doc.Walk(func(n *dom.Node) bool {
 		if n.Kind != dom.KindElement {
 			return true
 		}
 		optimizeStyleAttr(n, refs, prec)
 		dropTextProps(n, refs)
+		if colorUsers != nil && n.HasAttr("color") && !colorUsers[n] && !inheritsCurrentColor(n) {
+			// color only feeds currentColor: with no use of it here or
+			// below, none inherited from above, and no <use> that could
+			// import one, it paints nothing.
+			n.RemoveAttr("color")
+		}
 		if localName(n.Name) == "style" {
 			minifyStylesheetText(n)
 		}
@@ -370,6 +381,86 @@ func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int) {
 	if s := b.String(); s != v {
 		n.SetAttr("style", s)
 	}
+}
+
+// hasColorAttr reports whether any element carries a color attribute: the
+// only case where the color analysis has anything to remove.
+func hasColorAttr(doc *dom.Node) bool {
+	found := false
+	doc.Walk(func(n *dom.Node) bool {
+		if found {
+			return false
+		}
+		if n.Kind == dom.KindElement {
+			if n.HasAttr("color") {
+				found = true
+			} else if v, ok := n.AttrValue("style"); ok && strings.Contains(strings.ToLower(v), "color") {
+				found = true // may move out of the style into an attribute
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// markColorUsers records the elements whose subtree, themselves included,
+// may read the inherited color: a currentColor value anywhere, or a <use>
+// whose imported content may hold one. It reports whether n is one.
+func markColorUsers(n *dom.Node, users map[*dom.Node]bool) bool {
+	used := false
+	if n.Kind == dom.KindElement {
+		switch strings.ToLower(localName(n.Name)) {
+		case "use", "feimage", "foreignobject":
+			// Imported content, or HTML whose text takes color.
+			used = true
+		}
+		for i := range n.Attrs {
+			if n.Attrs[i].Name == "d" {
+				continue // path data holds neither word, and can be huge
+			}
+			v, ok := n.Attrs[i].Value()
+			// drop-shadow() without a color shadows in currentColor.
+			if !ok || containsFold(v, "currentcolor") || containsFold(v, "drop-shadow") {
+				used = true
+				break
+			}
+		}
+	}
+	for _, c := range n.Children {
+		if markColorUsers(c, users) {
+			used = true
+		}
+	}
+	if used {
+		users[n] = true
+	}
+	return used
+}
+
+// inheritsCurrentColor reports whether an ancestor sets a property to
+// currentColor: the keyword inherits as such and resolves against each
+// descendant's own color.
+func inheritsCurrentColor(n *dom.Node) bool {
+	for e := n.Parent; e != nil && e.Kind == dom.KindElement; e = e.Parent {
+		for i := range e.Attrs {
+			if v, ok := e.Attrs[i].Value(); !ok || containsFold(v, "currentcolor") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// containsFold reports whether s contains the lowercase ASCII word sub,
+// ignoring case.
+func containsFold(s, sub string) bool {
+	lo, up := sub[0], sub[0]-'a'+'A'
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if (s[i] == lo || s[i] == up) && strings.EqualFold(s[i:i+len(sub)], sub) {
+			return true
+		}
+	}
+	return false
 }
 
 // textOnlyProps only change how text renders. Editors leave them on every
