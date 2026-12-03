@@ -22,6 +22,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	transformPrecision := fs.Int("transform-precision", 0, "decimal places for transform translations; 0 keeps exact values")
 	singlePass := fs.Bool("single-pass", false, "allow at most 4 rounds to reach a stable output instead of 8")
 	keepIDs := fs.Bool("keep-ids", false, "keep editor-generated ids (path1234, g5678) that nothing in the document references")
+	unusedIDs := fs.Bool("remove-unused-ids", false, "also delete named ids that nothing in the document references (breaks links from other files, like sprite.svg#icon)")
 	editorOnly := fs.Bool("remove-editor-only", false, "delete content only Inkscape draws (flowRoot text, mesh gradients); browsers render none of it")
 	keepCSS := fs.Bool("keep-unused-css", false, "keep style rules that need a class or id no element carries (an HTML page embedding the SVG may set them)")
 	looseRounding := fs.Bool("loose-rounding", false, "let coordinates drop a decimal when the error stays under 0.9 unit of it, like svgo (about twice the error)")
@@ -53,6 +54,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		TransformPrecision: *transformPrecision,
 		Multipass:          !*singlePass,
 		RemoveGeneratedIDs: !*keepIDs,
+		RemoveUnusedIDs:    *unusedIDs,
 		LooseRounding:      *looseRounding,
 		RemoveEditorOnly:   *editorOnly,
 		KeepUnusedCSS:      *keepCSS,

@@ -27,7 +27,7 @@ func TestGeneratedID(t *testing.T) {
 func TestRemoveGeneratedIDs(t *testing.T) {
 	run := func(in string) string {
 		doc := parse(t, in)
-		RemoveGeneratedIDs(doc, Analyze(doc))
+		RemoveGeneratedIDs(doc, Analyze(doc), false)
 		return string(dom.Serialize(doc))
 	}
 	got := run(`<svg id="svg5"><g id="layer1"><path id="path12" d="M0 0"/><path id="logo" d="M0 0"/><use href="#path13"/><path id="path13" d="M0 0"/><path id="path14" fill="url(#g)"/><linearGradient id="linearGradient9"/></g><symbol id="symbol3"/><view id="view4"/></svg>`)
@@ -59,5 +59,21 @@ func TestRemoveGeneratedIDs(t *testing.T) {
 	got = run(`<svg><style>#path12{fill:red}</style><path id="path12" d="M0 0"/><path id="path13" d="M0 0"/></svg>`)
 	if !strings.Contains(got, `id="path12"`) || strings.Contains(got, `id="path13"`) {
 		t.Errorf("stylesheet case: %s", got)
+	}
+}
+
+func TestRemoveUnusedNamedIDs(t *testing.T) {
+	doc := parse(t, `<svg><path id="logo" d="M0 0"/><path id="pin1A" fill="url(#g)"/><linearGradient id="g"/><symbol id="icon"/><use href="#icon"/></svg>`)
+	RemoveGeneratedIDs(doc, Analyze(doc), true)
+	got := string(dom.Serialize(doc))
+	for _, gone := range []string{"logo", "pin1A"} {
+		if strings.Contains(got, `"`+gone+`"`) {
+			t.Errorf("%s kept: %s", gone, got)
+		}
+	}
+	for _, kept := range []string{`id="g"`, `id="icon"`} {
+		if !strings.Contains(got, kept) {
+			t.Errorf("%s dropped: %s", kept, got)
+		}
 	}
 }

@@ -38,6 +38,12 @@ type Options struct {
 	// link to such an id (sprite.svg#path1234).
 	RemoveGeneratedIDs bool
 
+	// RemoveUnusedIDs also drops named ids (icon-home, logo) that nothing
+	// in the document references, like svgo. Turn it on only when no other
+	// file or page links into the SVG (sprite.svg#icon-home). Off by
+	// default.
+	RemoveUnusedIDs bool
+
 	// LooseRounding lets a coordinate drop its last decimal when the error
 	// stays under 0.9 unit of that decimal, like svgo's default rounding,
 	// instead of the half unit of plain rounding. Smaller path data, about
@@ -130,8 +136,8 @@ func optimizeOnce(svg []byte, opts Options, cache *pass.PathCache) ([]byte, erro
 		pass.RemoveEditorOnly(doc, refs)
 	}
 	pass.Cleanup(doc, refs)
-	if opts.RemoveGeneratedIDs {
-		pass.RemoveGeneratedIDs(doc, refs)
+	if opts.RemoveGeneratedIDs || opts.RemoveUnusedIDs {
+		pass.RemoveGeneratedIDs(doc, refs, opts.RemoveUnusedIDs)
 	}
 	pass.OptimizePresentation(doc, refs, prec)
 	pass.CollapseGroups(doc, refs)

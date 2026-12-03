@@ -17,7 +17,10 @@ import (
 // Scripts and SMIL timing (begin="path12.click") address ids by name, and
 // some stylesheet selectors match ids without a #id token: the pass then
 // stands down.
-func RemoveGeneratedIDs(doc *dom.Node, refs *Refs) {
+//
+// With named set, unreferenced named ids go too: only another file or a
+// page can still need them, which the caller rules out.
+func RemoveGeneratedIDs(doc *dom.Node, refs *Refs, named bool) {
 	if refs.HasScript || refs.HasAnimation || refs.idSelectors {
 		return
 	}
@@ -30,7 +33,7 @@ func RemoveGeneratedIDs(doc *dom.Node, refs *Refs) {
 			return true
 		}
 		id, ok := n.AttrValue("id")
-		if ok && generatedID(id) && !refs.ConcretelyUsedID(id) {
+		if ok && (named || generatedID(id)) && !refs.ConcretelyUsedID(id) {
 			n.RemoveAttr("id")
 		}
 		return true
