@@ -13,9 +13,9 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk v0.13.0, one machine:
+diagrams and icons), silk v0.14.0, one machine:
 
-- **Size.** Output is 62.6 % of the input in total, 56.7 % per-file median.
+- **Size.** Output is 62.5 % of the input in total, 54.2 % per-file median.
   svgo 4.1.0 reaches 65.6 % and 57.0 %.
 - **Fidelity.** All 100 files pass the pixel gate described in
   [Development and tests](#development-and-tests). svgo 4.1.0 fails 9 of
@@ -23,10 +23,10 @@ diagrams and icons), silk v0.13.0, one machine:
   parse, and two renders that Chrome rejects too, an infographic that loses
   its background (73 % of pixels wrong) and a drawing with strongly wrong
   pixels. The other six exceed the gate's anti-aliasing budget.
-- **Speed in-process.** 90 files in 1.9 s through the Go API. svgo 4.1.0
-  needs 23.5 s through its Node API, startup excluded: about 13× slower.
-- **Speed per process.** One CLI call per file: 2.3 s for all 100 files,
-  against about 50 s for the svgo CLI, about 22× slower. Node startup alone
+- **Speed in-process.** 90 files in 2.0 s through the Go API. svgo 4.1.0
+  needs 23.5 s through its Node API, startup excluded: about 12× slower.
+- **Speed per process.** One CLI call per file: 2.4 s for all 100 files,
+  against about 50 s for the svgo CLI, about 21× slower. Node startup alone
   costs more than silk's whole run on small files: about 2 ms against more
   than 200 ms.
 - **Safe to embed.** Deterministic, idempotent, never panics, bounded time
@@ -191,7 +191,9 @@ The library and the CLI read no environment variables.
 - **Styling.** Inline `style` becomes presentation attributes when no
   stylesheet can outrank them. Initial values drop, colors take their
   shortest form, numeric attributes round, and `<style>` sheets lose their
-  indentation. A style rule goes when every selector needs a class or an
+  indentation. Inkscape's private `-inkscape-*` style properties go, so do
+  text properties on shapes that hold no text and a `color` that no
+  `currentColor` reads. A style rule goes when every selector needs a class or an
   id that no element carries. An HTML page that inlines the SVG could set
   those classes or ids; `KeepUnusedCSS` (`-keep-unused-css`) keeps such
   rules.
@@ -262,13 +264,13 @@ the smallest output is in bold). The "silk + options" column adds
 | Jade_dragon.svg | 211 KiB | 39.9 % | 39.6 % | **33.6 %** |
 | Feedback_Punkteabfrage.svg | 611 KiB | 27.7 % | 27.7 % | **27.1 %** |
 | Lo-Fi_House_Vinyl_Cover.svg | 2.1 MiB | 34.2 % | 34.2 % | 34.2 % |
-| Le_Fritkot_BW.svg | 304 KiB | 57.6 % | 56.7 % | **53.6 %** |
+| Le_Fritkot_BW.svg | 304 KiB | 55.1 % | 54.3 % | **53.6 %** |
 | Fuehrung.svg | 333 KiB | **55.1 %** | **55.1 %** | fails to parse |
 | Pedro_&_Inês_Folktale_Infographic.svg | 2.6 MiB | **97.1 %** | **97.1 %** | 97.2 % |
 | NWU_Type_III_AOR_2_Swatch.svg | 2.0 MiB | **82.0 %** | **82.0 %** | 83.1 % |
-| **Whole corpus (100 files)** | 42.3 MiB | 62.6 % | **62.4 %** | 65.6 % |
-| **Per-file median** | | 56.7 % | **56.0 %** | 57.0 % |
-| **Files smaller than svgo's output** | | 42 | 43 | |
+| **Whole corpus (100 files)** | 42.3 MiB | 62.5 % | **62.2 %** | 65.6 % |
+| **Per-file median** | | 54.2 % | **53.6 %** | 57.0 % |
+| **Files smaller than svgo's output** | | 46 | 47 | |
 | **Pixel-gate failures** | | 0 | 0 | 9 |
 
 ¹ svgo's output for `SFI.svg` exceeds the anti-aliasing budget of the pixel
@@ -279,7 +281,7 @@ files newly fail the resvg gate and one passes again; all six come from
 loose rounding.
 
 silk has the lower per-file median, but svgo still writes the smaller
-file for 55 of the 100. Looser rounding closes only about a tenth of the
+file for 54 of the 100. Looser rounding closes only about a tenth of the
 path-data gap. The rest comes from choices silk makes on purpose:
 
 - Tiny segments of stroked paths keep 4 or 5 decimals (one less under a
@@ -372,6 +374,31 @@ hosts millions of freely licensed SVGs; download a mixed sample and point
 MIT, see [LICENSE](LICENSE).
 
 ## Changelog
+
+### v0.14.0: Inline style cleanup (2026-12-03)
+
+- Inline styles with quoted values (`font-family:'Liberation Sans'`) are
+  now read: their other declarations become attributes, and the quoted
+  ones stay in the style. Double quotes there become single quotes
+  (outside `url()`), which costs no `&quot;` in the attribute.
+- Inkscape's private style properties (`-inkscape-font-specification`,
+  `-inkscape-stroke`) go: they only steer the editor.
+- Text properties (`font-*`, `line-height`, `letter-spacing`,
+  `text-align` and the like) go from paths and basic shapes that hold no
+  text, as attributes or in the style. A `font-size` stays when the
+  shape's own `em`, `ex` or `ch` lengths resolve against it.
+- A `color` goes when nothing reads it: no `currentColor` on the element,
+  below it or inherited from above, and no `<use>` or `<feImage>` that
+  could import one.
+- A style written with DTD entities (`style="&st5; &st6;"`, Illustrator)
+  stays as written when the rewrite would be longer.
+- 100-file corpus: 62.6 % → 62.5 % of input in total (−70 KB), per-file
+  median 56.7 % → 54.2 % (svgo: 57.0 %); with both options 62.2 % and
+  53.6 %. silk writes the smaller file for 46 of the 100 (47 with
+  options). Stress corpus: −8.7 MB over 2,457 files.
+- Cost: about +4 % time on the corpus, spent optimizing and merging the
+  paths whose stroke properties the parsed styles now expose
+  (1._Sınıf_Çizgi_Çalışması_1: 37 → 71 ms, −15.7 KB).
 
 ### v0.13.0: Fills close their own subpaths, named-id removal option (2026-12-03)
 
