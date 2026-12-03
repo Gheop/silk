@@ -168,3 +168,64 @@ func TestPathOptionsLinearInSiblings(t *testing.T) {
 		t.Errorf("40k sibling paths took %v", el)
 	}
 }
+
+func TestReadStyleStroke(t *testing.T) {
+	for _, c := range []struct {
+		style string
+		want  styleStroke
+		ok    bool
+	}{
+		{"fill:#1a1a1a;stroke-width:0.04;stroke-linecap:round", styleStroke{width: true, props: true}, true},
+		{"font-family:'Open Sans; Bold';fill:red", styleStroke{}, true},
+		{"stroke:none;stroke-width:2", styleStroke{stroke: true, none: true, width: true, props: true}, true},
+		{"STROKE: none", styleStroke{stroke: true, none: true}, true},
+		{"stroke:red;stroke:none", styleStroke{stroke: true, none: true}, true},
+		{"stroke:None", styleStroke{stroke: true}, true},
+		{"stroke:url(#g;x)", styleStroke{stroke: true}, true},
+		{"marker-end:url(#m)", styleStroke{marker: true}, true},
+		{"stroke:none !important", styleStroke{}, false},
+		{"fill:red/*;stroke:blue*/", styleStroke{}, false},
+		{`stroke:\6e one`, styleStroke{}, false},
+		{"font-family:'Open Sans;stroke:blue", styleStroke{}, false},
+		{"fill:rgb(1,2,3", styleStroke{}, false},
+		{"fill", styleStroke{}, false},
+	} {
+		got, ok := readStyleStroke(c.style)
+		if ok != c.ok || ok && got != c.want {
+			t.Errorf("%q: got %+v %v, want %+v %v", c.style, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+func TestNoopSafeElementReadsStyle(t *testing.T) {
+	for _, c := range []struct {
+		svg  string
+		want bool
+	}{
+		// Text converted to paths keeps the text's stroke-width and line
+		// properties, with nothing to paint them.
+		{`<svg><path style="fill:#000;stroke-width:0.04;stroke-linejoin:round" d="M0 0h1"/></svg>`, true},
+		{`<svg><g style="stroke-width:2"><path d="M0 0h1"/></g></svg>`, true},
+		{`<svg><path style="stroke:#000" d="M0 0h1"/></svg>`, false},
+		{`<svg><g style="stroke:#000"><path d="M0 0h1"/></g></svg>`, false},
+		// The style outranks the element's own attribute, either way.
+		{`<svg><path stroke="#000" style="stroke:none" d="M0 0h1"/></svg>`, true},
+		{`<svg><path stroke="none" style="stroke:#000" d="M0 0h1"/></svg>`, false},
+		{`<svg><g stroke="#000"><path style="stroke:none" d="M0 0h1"/></g></svg>`, true},
+		{`<svg><g style="stroke:none"><path stroke="#000" d="M0 0h1"/></g></svg>`, false},
+		{`<svg><path style="marker-mid:url(#m)" d="M0 0h1"/></svg>`, false},
+		{`<svg><path style="fill:red;/*x*/" d="M0 0h1"/></svg>`, false},
+	} {
+		doc := parse(t, c.svg)
+		var p *dom.Node
+		doc.Walk(func(n *dom.Node) bool {
+			if n.Kind == dom.KindElement && n.Name == "path" {
+				p = n
+			}
+			return true
+		})
+		if got, _ := noopSafeElement(p); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.svg, got, c.want)
+		}
+	}
+}

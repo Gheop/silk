@@ -426,8 +426,28 @@ func strokeReach(a *dom.Node) (float64, bool) {
 // CSS or unparseable values make the answer unknowable.
 func strokeInfo(n *dom.Node) (stroked bool, width float64, ok bool) {
 	width = 1 // SVG default stroke-width
-	strokeSeen, widthSeen := false, false
+	strokeSeen, widthSeen, styleProps := false, false, false
 	for e := n; e != nil && e.Kind == dom.KindElement; e = e.Parent {
+		// An inline style outranks the element's own attributes. Its
+		// stroke-* values are not read: a stroked path under one stays
+		// apart, since its width or miter limit could set the reach.
+		if e.HasAttr("style") {
+			v, vok := e.AttrValue("style")
+			if !vok {
+				return false, 0, false
+			}
+			st, sok := readStyleStroke(v)
+			if !sok || (st.stroke && !strokeSeen && !st.none) {
+				return false, 0, false
+			}
+			if st.stroke && !strokeSeen {
+				strokeSeen = true
+			}
+			if st.width && !widthSeen {
+				widthSeen = true
+			}
+			styleProps = styleProps || st.props
+		}
 		for i := range e.Attrs {
 			a := &e.Attrs[i]
 			v, vok := a.Value()
@@ -452,12 +472,11 @@ func strokeInfo(n *dom.Node) (stroked bool, width float64, ok bool) {
 					widthSeen = true
 					width = f
 				}
-			case "style":
-				if !vok || strings.Contains(v, "stroke") {
-					return false, 0, false
-				}
 			}
 		}
+	}
+	if stroked && styleProps {
+		return false, 0, false
 	}
 	return stroked, width, true
 }

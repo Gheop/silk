@@ -261,3 +261,25 @@ func hullContains(h hull, p point) bool {
 	}
 	return true
 }
+
+func TestMergePathsReadsAncestorStyle(t *testing.T) {
+	// Outlined text under a style that only sizes a stroke nobody paints
+	// merges like any fill.
+	in := `<svg><g style="stroke-width:2;stroke-linejoin:round"><path fill="red" d="M0 0h1v1H0z"/><path fill="red" d="M5 0h1v1H5z"/></g></svg>`
+	if got := runMerge(t, in); got == in {
+		t.Errorf("unstroked paths under a stroke-width style not merged: %s", got)
+	}
+	// A painted stroke whose miter limit or width comes from a style has
+	// an unknown reach: the paths stay apart.
+	for _, style := range []string{"stroke-miterlimit:40", "stroke-width:9"} {
+		in = `<svg><g style="` + style + `"><path fill="red" stroke="#000" d="M0 0h1v1H0z"/><path fill="red" stroke="#000" d="M5 0h1v1H5z"/></g></svg>`
+		if got := runMerge(t, in); got != in {
+			t.Errorf("%s: stroked paths merged: %s", style, got)
+		}
+	}
+	// A style that paints the stroke blocks it too.
+	in = `<svg><g style="stroke:#000"><path fill="red" d="M0 0h1v1H0z"/><path fill="red" d="M5 0h1v1H5z"/></g></svg>`
+	if got := runMerge(t, in); got != in {
+		t.Errorf("paths under a stroke style merged: %s", got)
+	}
+}

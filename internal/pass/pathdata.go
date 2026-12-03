@@ -47,6 +47,7 @@ type pathMode struct {
 	collinear bool
 	round     bool
 	thin      bool
+	cubics    bool
 }
 
 type pathCacheVal struct {
@@ -80,7 +81,7 @@ func (c *PathCache) optimize(d string, m pathMode) (string, bool) {
 	}
 	cur := d
 	for range 5 {
-		out, emitted := path.OptimizeEmitted(cs, path.Options{Precision: m.prec, RemoveNoops: m.noops, MergeCollinear: m.collinear, RoundStroke: m.round, ThinStroke: m.thin, LooseRounding: c.LooseRounding})
+		out, emitted := path.OptimizeEmitted(cs, path.Options{Precision: m.prec, RemoveNoops: m.noops, KeepCubics: m.cubics, MergeCollinear: m.collinear, RoundStroke: m.round, ThinStroke: m.thin, LooseRounding: c.LooseRounding})
 		// Comparing does not copy out; cur already holds the fixed point's
 		// bytes, so only a round that changes the text pays for a string.
 		if string(out) == cur {
@@ -221,9 +222,11 @@ func pathOptions(refs *Refs, n *dom.Node, prec int, docSafe bool) pathMode {
 		}
 		return pathMode{prec: prec, round: docSafe && roundStrokeElement(n), thin: docSafe && thinStrokeElement(n, prec)}
 	}
+	noops, styled := noopSafeElement(n)
 	return pathMode{
 		prec:      prec,
-		noops:     docSafe && noopSafeElement(n),
+		noops:     docSafe && noops,
+		cubics:    docSafe && noops && styled,
 		collinear: docSafe && markerSafeElement(refs, n),
 		round:     docSafe && roundStrokeElement(n),
 		thin:      docSafe && thinStrokeElement(n, prec),
@@ -490,10 +493,33 @@ func underFilter(n *dom.Node) bool {
 }
 
 // noopSafeElement reports whether the element is provably unstroked and
-// unmarkered: zero-length segments render nothing only then.
-func noopSafeElement(n *dom.Node) bool {
+// unmarkered: zero-length segments render nothing only then. styled reports
+// that an inline style on the way declares stroke properties, as text
+// converted to paths keeps its stroke-width and joins. Such outlines keep
+// their cubics: on 4 of 206 stress files whose paths this reading unlocks,
+// all outlined text, demoting them broke the resvg gate (306 to 1312 bad
+// pixels at 512 px) while every other fill-mode change passed.
+func noopSafeElement(n *dom.Node) (safe, styled bool) {
 	strokeResolved := false
 	for e := n; e != nil && e.Kind == dom.KindElement; e = e.Parent {
+		// An inline style outranks the element's own attributes.
+		if e.HasAttr("style") {
+			v, ok := e.AttrValue("style")
+			if !ok {
+				return false, false
+			}
+			st, ok := readStyleStroke(v)
+			if !ok || st.marker {
+				return false, false
+			}
+			styled = styled || st.stroke || st.props
+			if st.stroke && !strokeResolved {
+				if !st.none {
+					return false, false
+				}
+				strokeResolved = true
+			}
+		}
 		for i := range e.Attrs {
 			a := &e.Attrs[i]
 			v, ok := a.Value()
@@ -501,22 +527,90 @@ func noopSafeElement(n *dom.Node) bool {
 			case "stroke":
 				if !strokeResolved {
 					if !ok || strings.TrimSpace(v) != "none" {
-						return false
+						return false, false
 					}
 					strokeResolved = true
 				}
-			case "style":
-				// Rough but conservative: any mention of stroke or marker in
-				// inline CSS blocks removal.
-				if !ok || strings.Contains(v, "stroke") || strings.Contains(v, "marker") {
-					return false
-				}
 			case "marker", "marker-start", "marker-mid", "marker-end":
-				return false
+				return false, false
 			}
 		}
 	}
-	return true
+	return true, styled
+}
+
+// styleStroke is what an inline style says about stroke paint and markers.
+type styleStroke struct {
+	stroke bool // a stroke declaration applies
+	none   bool // and its value is exactly none
+	width  bool // a stroke-width declaration applies
+	props  bool // some stroke-* property is declared
+	marker bool // some marker property is declared
+}
+
+// readStyleStroke reads the stroke and marker declarations of an inline
+// style; other properties (font, fill, stroke-width...) paint nothing
+// along the outline. Property names match in any case, as CSS reads them,
+// but only the plain value none counts as no stroke. A style it cannot
+// split exactly (comments, escapes, braces, unbalanced quotes) or an
+// !important on stroke reports false.
+func readStyleStroke(style string) (styleStroke, bool) {
+	var st styleStroke
+	if strings.ContainsAny(style, "\\{}") || strings.Contains(style, "/*") {
+		return st, false
+	}
+	var quote byte
+	depth, start := 0, 0
+	for i := 0; i <= len(style); i++ {
+		if i < len(style) {
+			c := style[i]
+			switch {
+			case quote != 0:
+				if c == quote {
+					quote = 0
+				}
+				continue
+			case c == '"' || c == '\'':
+				quote = c
+				continue
+			case c == '(':
+				depth++
+				continue
+			case c == ')':
+				depth--
+				continue
+			case c != ';' || depth != 0:
+				continue
+			}
+		}
+		if quote != 0 || depth != 0 {
+			return st, false
+		}
+		part := strings.TrimSpace(style[start:i])
+		start = i + 1
+		if part == "" {
+			continue
+		}
+		colon := strings.IndexByte(part, ':')
+		if colon <= 0 {
+			return st, false
+		}
+		prop := strings.ToLower(strings.TrimSpace(part[:colon]))
+		val := strings.TrimSpace(part[colon+1:])
+		switch {
+		case prop == "stroke":
+			if strings.Contains(val, "!") {
+				return st, false
+			}
+			st.stroke, st.none = true, val == "none"
+		case strings.HasPrefix(prop, "stroke-"):
+			st.props = true
+			st.width = st.width || prop == "stroke-width"
+		case strings.HasPrefix(prop, "marker"):
+			st.marker = true
+		}
+	}
+	return st, true
 }
 
 // roundStrokeElement reports whether the element's stroke, if any, has
