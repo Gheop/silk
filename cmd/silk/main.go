@@ -25,6 +25,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	unusedIDs := fs.Bool("remove-unused-ids", false, "also delete named ids that nothing in the document references (breaks links from other files, like sprite.svg#icon)")
 	editorOnly := fs.Bool("remove-editor-only", false, "delete content only Inkscape draws (flowRoot text, mesh gradients); browsers render none of it")
 	keepCSS := fs.Bool("keep-unused-css", false, "keep style rules that need a class or id no element carries, and color and text properties, for the CSS of an HTML page embedding the SVG")
+	keepImages := fs.Bool("keep-raster-images", false, "leave embedded PNG and JPEG data as written: faster on image-heavy files, larger output")
 	looseRounding := fs.Bool("loose-rounding", false, "let coordinates drop a decimal when the error stays under 0.9 unit of it, like svgo (about twice the error)")
 	if err := fs.Parse(args); err != nil {
 		if err == flag.ErrHelp {
@@ -58,6 +59,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		LooseRounding:      *looseRounding,
 		RemoveEditorOnly:   *editorOnly,
 		KeepUnusedCSS:      *keepCSS,
+		KeepRasterImages:   *keepImages,
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, "silk:", err)

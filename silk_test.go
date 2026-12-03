@@ -2,6 +2,9 @@ package silk
 
 import (
 	"bytes"
+	"encoding/base64"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -162,6 +165,25 @@ func TestKeepUnusedCSSKeepsPagePaint(t *testing.T) {
 		if !bytes.Contains(out, []byte(want)) {
 			t.Errorf("KeepUnusedCSS dropped %s: %s", want, out)
 		}
+	}
+}
+
+func TestKeepRasterImages(t *testing.T) {
+	// An uncompressed PNG: the recompressor shrinks it.
+	img := image.NewNRGBA(image.Rect(0, 0, 40, 40))
+	var b bytes.Buffer
+	(&png.Encoder{CompressionLevel: png.NoCompression}).Encode(&b, img)
+	uri := "data:image/png;base64," + base64.StdEncoding.EncodeToString(b.Bytes())
+	in := []byte(`<svg xmlns="http://www.w3.org/2000/svg"><image width="40" height="40" href="` + uri + `"/></svg>`)
+	opts := DefaultOptions()
+	out, err := Optimize(in, opts)
+	if err != nil || bytes.Contains(out, []byte(uri)) {
+		t.Fatalf("image not recompressed by default (%v)", err)
+	}
+	opts.KeepRasterImages = true
+	out, err = Optimize(in, opts)
+	if err != nil || !bytes.Contains(out, []byte(uri)) {
+		t.Fatalf("KeepRasterImages changed the image (%v)", err)
 	}
 }
 
