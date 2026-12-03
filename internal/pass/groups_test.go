@@ -88,6 +88,15 @@ func TestCollapseKeepsTransformOffOriginCarriers(t *testing.T) {
 	}
 }
 
+func TestCollapseKeepsTransformOffAnimatedTransforms(t *testing.T) {
+	// An animateTransform replaces the child's transform while it runs:
+	// pushed down, the group's translate would vanish in a browser.
+	in := `<svg><g transform="translate(112 29)"><path d="M0 0h9v9H0z"><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="3s"/></path></g></svg>`
+	if got := runGroups(t, in); got != in {
+		t.Errorf("transform pushed onto an animated transform:\n got: %q", got)
+	}
+}
+
 func TestCollapseGroupsKeepsGroupInClipPath(t *testing.T) {
 	// A <g> inside <clipPath> is ignored by renderers (the clip is empty);
 	// unwrapping its shapes would make the clip visible.

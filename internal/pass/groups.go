@@ -130,6 +130,11 @@ func collapseGroup(g *dom.Node, refs *Refs) bool {
 			if child.HasAttr("transform-origin") || child.HasAttr("transform-box") {
 				return false
 			}
+			// An animateTransform replaces the child's own transform while
+			// it runs: the group's part would vanish from the composition.
+			if refs.Animates(child, func(p string) bool { return p == "transform" }) {
+				return false
+			}
 			if cv, cok := child.AttrValue("transform"); child.HasAttr("transform") {
 				if !cok {
 					return false
