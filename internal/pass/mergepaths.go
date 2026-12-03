@@ -411,10 +411,22 @@ func strokeReach(a *dom.Node) (float64, bool) {
 	if !stroke {
 		return 0, true
 	}
-	// Covers the stroke body plus the default miter reach (limit 4).
+	// Covers the stroke body plus the default miter reach (limit 4). The
+	// limit inherits, and an invalid value falls back to the parent's, so
+	// the largest limit on the ancestor chain bounds the one in effect.
 	limit := 4.0
-	if v, lok := a.AttrValue("stroke-miterlimit"); lok {
+	for e := a; e != nil && e.Kind == dom.KindElement; e = e.Parent {
+		if !e.HasAttr("stroke-miterlimit") {
+			continue
+		}
+		v, lok := e.AttrValue("stroke-miterlimit")
+		if !lok {
+			return 0, false
+		}
 		if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil && f > limit {
+			if math.IsInf(f, 0) {
+				return 0, false
+			}
 			limit = f
 		}
 	}

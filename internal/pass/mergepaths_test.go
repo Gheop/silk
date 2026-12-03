@@ -277,6 +277,16 @@ func TestMergePathsReadsAncestorStyle(t *testing.T) {
 			t.Errorf("%s: stroked paths merged: %s", style, got)
 		}
 	}
+	// A miter limit set on an ancestor widens the reach: width 4 at the
+	// default limit reaches 8 and merges at a gap of 50, at limit 20 it
+	// reaches 40 and does not. An invalid limit on the path falls back to
+	// the ancestor's.
+	for _, lim := range []string{``, ` stroke-miterlimit="x"`} {
+		in = `<svg><g stroke-miterlimit="20"><path stroke="red" stroke-width="4"` + lim + ` d="M0 0h10"/><path stroke="red" stroke-width="4"` + lim + ` d="M0 50h10"/></g></svg>`
+		if got := runMerge(t, in); got != in {
+			t.Errorf("%q: paths within an inherited miter reach merged: %s", lim, got)
+		}
+	}
 	// A style that paints the stroke blocks it too.
 	in = `<svg><g style="stroke:#000"><path fill="red" d="M0 0h1v1H0z"/><path fill="red" d="M5 0h1v1H5z"/></g></svg>`
 	if got := runMerge(t, in); got != in {
