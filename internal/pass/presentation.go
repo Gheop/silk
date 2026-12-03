@@ -296,6 +296,12 @@ func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int) {
 	}
 	var kept []decl
 	for _, d := range decls {
+		if strings.HasPrefix(strings.ToLower(d.prop), "-inkscape-") {
+			// Inkscape's private properties (-inkscape-stroke,
+			// -inkscape-font-specification) only steer the editor, like
+			// the inkscape: attributes the cleanup drops.
+			continue
+		}
 		if strings.Contains(d.val, "!") {
 			kept = append(kept, d) // !important: priority games, hands off
 			continue
