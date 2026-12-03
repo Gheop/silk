@@ -13,7 +13,7 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk v0.12.0, one machine:
+diagrams and icons), silk v0.12.1, one machine:
 
 - **Size.** Output is 63.1 % of the input in total, 57.0 % per-file median.
   svgo 4.1.0 reaches 65.6 % and 57.0 %.
@@ -368,6 +368,15 @@ hosts millions of freely licensed SVGs; download a mixed sample and point
 MIT, see [LICENSE](LICENSE).
 
 ## Changelog
+
+### v0.12.1: Inherited miter limits in path merging (2026-12-03)
+
+- Fixed: path merging read `stroke-miterlimit` only on the path itself,
+  so a larger limit set on a group gave stroked paths a reach that was too
+  short. silk now takes the largest limit on the ancestor chain, which
+  also covers an invalid value that falls back to the parent's. Stress
+  corpus: 11 files merge less and grow by 4.6 KB in total, all passing
+  resvg and Chrome; the 100-file corpus does not change.
 
 ### v0.12.0: Inline styles read, cubics kept (2026-12-03)
 
