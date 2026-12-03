@@ -13,9 +13,9 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk v0.10.0, one machine:
+diagrams and icons), silk v0.11.0, one machine:
 
-- **Size.** Output is 63.3 % of the input in total, 56.95 % per-file median.
+- **Size.** Output is 63.1 % of the input in total, 56.95 % per-file median.
   svgo 4.1.0 reaches 65.6 % and 57 %.
 - **Fidelity.** All 100 files pass the pixel gate described in
   [Development and tests](#development-and-tests). svgo 4.1.0 fails 9 of
@@ -23,10 +23,10 @@ diagrams and icons), silk v0.10.0, one machine:
   parse, and two renders that Chrome rejects too, an infographic that loses
   its background (73 % of pixels wrong) and a drawing with strongly wrong
   pixels. The other six exceed the gate's anti-aliasing budget.
-- **Speed in-process.** 90 files in 1.7 s through the Go API. svgo 4.1.0
-  needs 23.5 s through its Node API, startup excluded: about 14× slower.
-- **Speed per process.** One CLI call per file: 2.2 s for all 100 files,
-  against about 50 s for the svgo CLI, about 24× slower. Node startup alone
+- **Speed in-process.** 90 files in 1.9 s through the Go API. svgo 4.1.0
+  needs 23.5 s through its Node API, startup excluded: about 13× slower.
+- **Speed per process.** One CLI call per file: 2.3 s for all 100 files,
+  against about 50 s for the svgo CLI, about 22× slower. Node startup alone
   costs more than silk's whole run on small files: about 2 ms against more
   than 200 ms.
 - **Safe to embed.** Deterministic, idempotent, never panics, bounded time
@@ -181,8 +181,10 @@ The library and the CLI read no environment variables.
   Illustrator, Sketch) go, with unreferenced definitions, empty containers,
   redundant groups and namespaces, and insignificant whitespace. Ids that
   an editor numbered and nothing references go too; named ids stay.
-  Transform lists flatten. Adjacent paths with identical attributes and
-  disjoint geometry merge.
+  Transform lists flatten. Adjacent paths with identical attributes merge
+  when about a pixel separates them: their boxes, or else the convex hulls
+  of their subpaths. A stylesheet blocks this only when it could tell the
+  paths apart.
 - **Styling.** Inline `style` becomes presentation attributes when no
   stylesheet can outrank them. Initial values drop, colors take their
   shortest form, numeric attributes round, and `<style>` sheets lose their
@@ -259,9 +261,11 @@ the smallest output is in bold). The "silk + options" column adds
 | Lo-Fi_House_Vinyl_Cover.svg | 2.1 MiB | 34.2 % | 34.2 % | 34.2 % |
 | Le_Fritkot_BW.svg | 304 KiB | 57.6 % | 56.7 % | **53.6 %** |
 | Fuehrung.svg | 333 KiB | **55.1 %** | **55.1 %** | fails to parse |
-| **Whole corpus (100 files)** | 42.3 MiB | 63.3 % | **63.0 %** | 65.6 % |
+| Pedro_&_Inês_Folktale_Infographic.svg | 2.6 MiB | **97.1 %** | **97.1 %** | 97.2 % |
+| NWU_Type_III_AOR_2_Swatch.svg | 2.0 MiB | **82.3 %** | **82.3 %** | 83.1 % |
+| **Whole corpus (100 files)** | 42.3 MiB | 63.1 % | **62.8 %** | 65.6 % |
 | **Per-file median** | | 56.95 % | **56.05 %** | 57 % |
-| **Files smaller than svgo's output** | | 37 | 40 | |
+| **Files smaller than svgo's output** | | 41 | 43 | |
 | **Pixel-gate failures** | | 0 | 0 | 9 |
 
 ¹ svgo's output for `SFI.svg` exceeds the anti-aliasing budget of the pixel
@@ -271,8 +275,8 @@ On the 17,008-file stress corpus, the two options save another 0.25 %. Six
 files newly fail the resvg gate and one passes again; all six come from
 loose rounding.
 
-silk now has the lower per-file median, but svgo still writes the smaller
-file for 59 of the 100. Looser rounding closes only about a tenth of the
+silk has the lower per-file median, but svgo still writes the smaller
+file for 57 of the 100. Looser rounding closes only about a tenth of the
 path-data gap. The rest comes from choices silk makes on purpose:
 
 - Tiny segments of stroked paths keep 4 or 5 decimals (one less under a
@@ -287,8 +291,9 @@ path-data gap. The rest comes from choices silk makes on purpose:
 - silk keeps ids that svgo renames or deletes (this breaks
   `sprite.svg#icon` and other external references), and keeps content it
   does not recognize.
-- silk does not merge overlapping paths (this double-paints under
-  opacity).
+- silk does not merge paths that overlap or come within about a pixel:
+  overlaps double-paint under opacity, and close edges would blend into
+  one antialiased edge instead of two.
 
 ## Development and tests
 
@@ -362,6 +367,32 @@ hosts millions of freely licensed SVGs; download a mixed sample and point
 MIT, see [LICENSE](LICENSE).
 
 ## Changelog
+
+### v0.11.0: Path merging by convex hulls and under stylesheets (2026-12-03)
+
+- Adjacent paths with the same attributes merged only when their boxes
+  were disjoint; shapes nested in each other's boxes, like map regions or
+  letters of outlined text, never did. The convex hulls of their subpaths
+  now decide when the boxes overlap. Curves are bounded by their control
+  points after two de Casteljau splits, arcs by tangent triangles of at
+  most 45°.
+- Merged shapes keep 100 grid units of clearance per side, about a pixel
+  at a 512-pixel render, beyond the stroke reach. Closer shapes share edge
+  pixels, which one element blends as a single coverage. This also applies
+  to disjoint boxes, so four Winter-NAO-Index charts and the Scientists for
+  Future logo pass the resvg gate again.
+- A `<style>` sheet no longer blocks merging when no selector depends on
+  siblings, attributes or state, and the rules that reach the paths set
+  only fill, opacity or visibility properties.
+- Merged paths are optimized in parallel.
+- 100-file corpus: 63.3 % → 63.1 % of input in total, per-file median
+  unchanged at 56.95 %; with both options 62.8 % and 56.05 %. silk now
+  writes the smaller file for 41 of the 100 (43 with options).
+  Pedro_&_Inês drops from 98.6 % to 97.1 %, under svgo's 97.2 %. Time:
+  +5 % over the corpus, up to +60 % on a file with many merged paths.
+  Stress corpus: output −0.235 % over 17,008 files against v0.10.0, five
+  resvg failures fixed and no new one; no new Chrome failure on 300
+  changed files.
 
 ### v0.10.0: Stroke-aware precision, an option to keep unused CSS (2026-12-02)
 
