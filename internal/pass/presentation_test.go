@@ -28,8 +28,17 @@ func TestStyleToAttrs(t *testing.T) {
 		// while the rest moves out.
 		{`<path style="fill:red;-inkscape-font-specification:Sans" d="M0 0"/>`,
 			`<path d="M0 0" fill="red"/>`},
-		{`<path style="font-family:'A;B';-inkscape-stroke:none;fill:#000000;stroke:red" d="M0 0"/>`,
-			`<path style="font-family:'A;B'" d="M0 0" stroke="red"/>`},
+		{`<g style="font-family:'A;B';-inkscape-stroke:none;fill:#000000;stroke:red"/>`,
+			`<g style="font-family:'A;B'" stroke="red"/>`},
+		// Text properties on a shape that holds no text go, except a
+		// font-size its own em lengths resolve against.
+		{`<path style="font-family:'A';font-size:12px;line-height:1.25;fill:red" d="M0 0"/>`,
+			`<path d="M0 0" fill="red"/>`},
+		// em, ex and ch resolve against the whole font: it all stays.
+		{`<path font-family="A" font-size="12" stroke-width=".1em" d="M0 0"/>`,
+			`<path font-family="A" font-size="12" stroke-width=".1em" d="M0 0"/>`},
+		{`<rect x="1EX" width="8ex" height="8ex" font-family="Noto Sans" font-size="40"/>`,
+			`<rect x="1EX" width="8ex" height="8ex" font-family="Noto Sans" font-size="40"/>`},
 		// A style-set property overrides an existing attribute: the dead
 		// attribute value is replaced.
 		{`<path fill="blue" style="fill:red" d="M0 0"/>`,
@@ -226,7 +235,7 @@ func TestShorthandPinsLonghandsInStyle(t *testing.T) {
 		t.Errorf("marker-end left its shorthand behind: %q", got)
 	}
 	// Same family via font; unrelated props still convert.
-	in2 := `<path style="font:10px serif;font-size:12px;fill:red" d="M0 0h9"/>`
+	in2 := `<text style="font:10px serif;font-size:12px;fill:red">a</text>`
 	got2 := runPresentation(t, `<svg>`+in2+`</svg>`, 3)
 	if !strings.Contains(got2, `font:10px serif;font-size:12px`) || !strings.Contains(got2, `fill="red"`) {
 		t.Errorf("font family handling wrong: %q", got2)

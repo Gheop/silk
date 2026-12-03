@@ -129,6 +129,7 @@ func OptimizePresentation(doc *dom.Node, refs *Refs, prec int) {
 			return true
 		}
 		optimizeStyleAttr(n, refs, prec)
+		dropTextProps(n, refs)
 		if localName(n.Name) == "style" {
 			minifyStylesheetText(n)
 		}
@@ -294,12 +295,16 @@ func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int) {
 		}
 		return false
 	}
+	noText := !refs.Dynamic() && textlessShape(n) && !usesFontUnits(n)
 	var kept []decl
 	for _, d := range decls {
 		if strings.HasPrefix(strings.ToLower(d.prop), "-inkscape-") {
 			// Inkscape's private properties (-inkscape-stroke,
 			// -inkscape-font-specification) only steer the editor, like
 			// the inkscape: attributes the cleanup drops.
+			continue
+		}
+		if noText && textOnlyProps[d.prop] {
 			continue
 		}
 		if strings.Contains(d.val, "!") {
@@ -364,6 +369,82 @@ func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int) {
 	}
 	if s := b.String(); s != v {
 		n.SetAttr("style", s)
+	}
+}
+
+// textOnlyProps only change how text renders. Editors leave them on every
+// shape drawn with a text tool selected, and on text converted to paths.
+var textOnlyProps = map[string]bool{
+	"font": true, "font-family": true, "font-size": true, "font-size-adjust": true,
+	"font-stretch": true, "font-style": true, "font-variant": true, "font-weight": true,
+	"font-kerning": true, "font-feature-settings": true, "font-variation-settings": true,
+	"font-variant-ligatures": true, "font-variant-caps": true,
+	"font-variant-numeric": true, "font-variant-east-asian": true,
+	"font-variant-position": true, "font-variant-alternates": true,
+	"line-height": true, "letter-spacing": true, "word-spacing": true,
+	"text-anchor": true, "text-align": true, "text-align-last": true,
+	"text-decoration": true, "text-decoration-line": true,
+	"text-decoration-style": true, "text-decoration-color": true,
+	"text-indent": true, "text-transform": true, "text-rendering": true,
+	"text-orientation": true, "white-space": true, "writing-mode": true,
+	"direction": true, "unicode-bidi": true, "dominant-baseline": true,
+	"alignment-baseline": true, "baseline-shift": true,
+	"glyph-orientation-vertical": true, "glyph-orientation-horizontal": true,
+	"inline-size": true,
+}
+
+// textlessShape reports whether n is a basic shape or path with no
+// children: nothing inside it can be text, so text properties on it are
+// dead.
+func textlessShape(n *dom.Node) bool {
+	switch localName(n.Name) {
+	case "path", "rect", "circle", "ellipse", "line", "polyline", "polygon":
+		return len(n.Children) == 0
+	}
+	return false
+}
+
+// usesFontUnits reports whether one of n's own values is in em, ex or ch.
+// They resolve against the font: its size, and for ex and ch the glyphs
+// of its family, weight and style.
+func usesFontUnits(n *dom.Node) bool {
+	for i := range n.Attrs {
+		if n.Attrs[i].Name == "d" {
+			continue
+		}
+		v, ok := n.Attrs[i].Value()
+		if !ok {
+			return true
+		}
+		v = strings.ToLower(v)
+		for _, u := range []string{"em", "ex", "ch"} {
+			for j := strings.Index(v, u); j >= 0; {
+				if j > 0 && (v[j-1] >= '0' && v[j-1] <= '9' || v[j-1] == '.') {
+					return true
+				}
+				k := strings.Index(v[j+1:], u)
+				if k < 0 {
+					break
+				}
+				j += 1 + k
+			}
+		}
+	}
+	return false
+}
+
+// dropTextProps removes text properties written as attributes on a shape
+// that holds no text. An attribute selector or a script could observe
+// them, so a dynamic document keeps them.
+func dropTextProps(n *dom.Node, refs *Refs) {
+	if refs.Dynamic() || !textlessShape(n) || usesFontUnits(n) {
+		return
+	}
+	for i := len(n.Attrs) - 1; i >= 0; i-- {
+		name := n.Attrs[i].Name
+		if textOnlyProps[name] {
+			n.RemoveAttr(name)
+		}
 	}
 }
 
