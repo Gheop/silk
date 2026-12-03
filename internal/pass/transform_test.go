@@ -34,6 +34,9 @@ func TestConvertTransforms(t *testing.T) {
 		// Translation components round to the transform precision; matrix
 		// factors stay exact.
 		{`<g transform="translate(10.123456,0.7) scale(1.5)"/>`, `<g transform="matrix(1.5 0 0 1.5 10.12346 .7)"/>`, 5},
+		// Exact composition drops float noise: 111.6592 - 98.556983 is
+		// computed as 13.102216999999996, and .1 + .2 as .30000000000000004.
+		{`<g transform="translate(111.6592 .1) translate(-98.556983 .2)"/>`, `<g transform="translate(13.102217 .3)"/>`, -1},
 		// Unparseable transforms stay untouched.
 		{`<g transform="rotate(45deg)"/>`, `<g transform="rotate(45deg)"/>`, 5},
 		{`<g transform="frobnicate(3)"/>`, `<g transform="frobnicate(3)"/>`, 5},

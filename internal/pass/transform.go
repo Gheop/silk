@@ -79,22 +79,39 @@ func quantizeTo(v float64, prec int) float64 {
 	return s
 }
 
+// exactNumber prints v at 15 significant digits when that changes it by
+// float noise only: composing transform lists turns 10.1 + 3.002217 into
+// 13.102216999999996, and the 17-digit round trip would print that noise.
+// The shift stays under 1e-15 of the value, far below any rendering error.
+func exactNumber(b []byte, v float64) []byte {
+	if r, err := strconv.ParseFloat(strconv.FormatFloat(v, 'g', 15, 64), 64); err == nil {
+		v = r
+	}
+	return path.FormatNumber(b, v, -1)
+}
+
 func shortestTransform(m matrix, prec int) string {
 	var b []byte
+	num := func(b []byte, v float64, prec int) []byte {
+		if prec < 0 {
+			return exactNumber(b, v)
+		}
+		return path.FormatNumber(b, v, prec)
+	}
 	switch {
 	case m.b == 0 && m.c == 0 && m.a == 1 && m.d == 1:
 		b = append(b, "translate("...)
-		b = path.FormatNumber(b, m.e, prec)
+		b = num(b, m.e, prec)
 		if m.f != 0 {
 			b = append(b, ' ')
-			b = path.FormatNumber(b, m.f, prec)
+			b = num(b, m.f, prec)
 		}
 	case m.b == 0 && m.c == 0 && m.e == 0 && m.f == 0:
 		b = append(b, "scale("...)
-		b = path.FormatNumber(b, m.a, -1)
+		b = num(b, m.a, -1)
 		if m.d != m.a {
 			b = append(b, ' ')
-			b = path.FormatNumber(b, m.d, -1)
+			b = num(b, m.d, -1)
 		}
 	default:
 		b = append(b, "matrix("...)
@@ -102,12 +119,12 @@ func shortestTransform(m matrix, prec int) string {
 			if i > 0 {
 				b = append(b, ' ')
 			}
-			b = path.FormatNumber(b, v, -1)
+			b = num(b, v, -1)
 		}
 		b = append(b, ' ')
-		b = path.FormatNumber(b, m.e, prec)
+		b = num(b, m.e, prec)
 		b = append(b, ' ')
-		b = path.FormatNumber(b, m.f, prec)
+		b = num(b, m.f, prec)
 	}
 	return string(append(b, ')'))
 }
