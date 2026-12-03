@@ -170,10 +170,9 @@ The library and the CLI read no environment variables.
 
 - **Path data.** Shortest number forms and separators, absolute or
   relative per command, shorthands (`H`, `V`, `S`, `T`, implicit repeats).
-  Flat curves become lines, collinear lines fold, elevated quadratics
-  become `Q`/`T`. A plain `translate` on a path moves into its
-  coordinates. Rounding tracks its error against the emitted point, so it
-  never drifts.
+  Flat curves become lines, collinear lines fold. A plain `translate` on
+  a path moves into its coordinates. Rounding tracks its error against
+  the emitted point, so it never drifts.
 - **Shapes.** `line`, sharp `rect`, `polyline` and `polygon` become paths
   when no stylesheet or script can target them by type. Adjacent identical
   shapes then merge.
@@ -285,9 +284,11 @@ path-data gap. The rest comes from choices silk makes on purpose:
 - A curve with a control point on its own end point stays a curve on a
   stroked path: resvg and Chrome stroke it slightly off the straight line,
   and orient an end marker differently.
-- Quadratics replace cubics only on unstroked shapes, and no curve
-  becomes an arc: Chrome draws arcs a quarter pixel less precisely than
-  cubics, for 0.02 % of bytes.
+- Cubics stay cubics, even when they are exact quadratics. Chrome and
+  resvg flatten a quadratic to about 1/8 pixel and a cubic about four
+  times finer, which moved the edges of outlined text on 64 stress files. Arcs
+  are excluded for the same reason: Chrome draws them a quarter pixel
+  less precisely than cubics.
 - silk keeps ids that svgo renames or deletes (this breaks
   `sprite.svg#icon` and other external references), and keeps content it
   does not recognize.

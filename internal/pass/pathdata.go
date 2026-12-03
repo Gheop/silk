@@ -47,7 +47,6 @@ type pathMode struct {
 	collinear bool
 	round     bool
 	thin      bool
-	cubics    bool
 }
 
 type pathCacheVal struct {
@@ -81,7 +80,7 @@ func (c *PathCache) optimize(d string, m pathMode) (string, bool) {
 	}
 	cur := d
 	for range 5 {
-		out, emitted := path.OptimizeEmitted(cs, path.Options{Precision: m.prec, RemoveNoops: m.noops, KeepCubics: m.cubics, MergeCollinear: m.collinear, RoundStroke: m.round, ThinStroke: m.thin, LooseRounding: c.LooseRounding})
+		out, emitted := path.OptimizeEmitted(cs, path.Options{Precision: m.prec, RemoveNoops: m.noops, MergeCollinear: m.collinear, RoundStroke: m.round, ThinStroke: m.thin, LooseRounding: c.LooseRounding})
 		// Comparing does not copy out; cur already holds the fixed point's
 		// bytes, so only a round that changes the text pays for a string.
 		if string(out) == cur {
@@ -222,11 +221,9 @@ func pathOptions(refs *Refs, n *dom.Node, prec int, docSafe bool) pathMode {
 		}
 		return pathMode{prec: prec, round: docSafe && roundStrokeElement(n), thin: docSafe && thinStrokeElement(n, prec)}
 	}
-	noops, styled := noopSafeElement(n)
 	return pathMode{
 		prec:      prec,
-		noops:     docSafe && noops,
-		cubics:    docSafe && noops && styled,
+		noops:     docSafe && noopSafeElement(n),
 		collinear: docSafe && markerSafeElement(refs, n),
 		round:     docSafe && roundStrokeElement(n),
 		thin:      docSafe && thinStrokeElement(n, prec),
@@ -493,29 +490,23 @@ func underFilter(n *dom.Node) bool {
 }
 
 // noopSafeElement reports whether the element is provably unstroked and
-// unmarkered: zero-length segments render nothing only then. styled reports
-// that an inline style on the way declares stroke properties, as text
-// converted to paths keeps its stroke-width and joins. Such outlines keep
-// their cubics: on 4 of 206 stress files whose paths this reading unlocks,
-// all outlined text, demoting them broke the resvg gate (306 to 1312 bad
-// pixels at 512 px) while every other fill-mode change passed.
-func noopSafeElement(n *dom.Node) (safe, styled bool) {
+// unmarkered: zero-length segments render nothing only then.
+func noopSafeElement(n *dom.Node) bool {
 	strokeResolved := false
 	for e := n; e != nil && e.Kind == dom.KindElement; e = e.Parent {
 		// An inline style outranks the element's own attributes.
 		if e.HasAttr("style") {
 			v, ok := e.AttrValue("style")
 			if !ok {
-				return false, false
+				return false
 			}
 			st, ok := readStyleStroke(v)
 			if !ok || st.marker {
-				return false, false
+				return false
 			}
-			styled = styled || st.stroke || st.props
 			if st.stroke && !strokeResolved {
 				if !st.none {
-					return false, false
+					return false
 				}
 				strokeResolved = true
 			}
@@ -527,16 +518,16 @@ func noopSafeElement(n *dom.Node) (safe, styled bool) {
 			case "stroke":
 				if !strokeResolved {
 					if !ok || strings.TrimSpace(v) != "none" {
-						return false, false
+						return false
 					}
 					strokeResolved = true
 				}
 			case "marker", "marker-start", "marker-mid", "marker-end":
-				return false, false
+				return false
 			}
 		}
 	}
-	return true, styled
+	return true
 }
 
 // styleStroke is what an inline style says about stroke paint and markers.

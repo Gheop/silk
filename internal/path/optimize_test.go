@@ -46,14 +46,14 @@ func TestOptimizeEncodingChoices(t *testing.T) {
 			exact,
 			"M0 0c10 11 20 10 30 0s20-9 30 0",
 		},
-		// A cubic that is exactly an elevated quadratic demotes, and its
-		// mirrored successor rides the smooth shorthand.
-		// Elevated quadratics demote only on provably unstroked geometry
-		// (renderers tessellate quads and cubics differently).
+		// A cubic that is exactly an elevated quadratic stays a cubic, even
+		// unstroked: Skia and tiny-skia flatten a quadratic to about 1/8 px
+		// and a cubic four times finer, which moved glyph edges of outlined
+		// text past the gate on 63 stress files.
 		{
 			"M0 0C10 10 20 10 30 0C40 -10 50 -10 60 0",
 			Options{Precision: -1, RemoveNoops: true},
-			"M0 0q15 15 30 0t30 0",
+			"M0 0c10 10 20 10 30 0s20-10 30 0",
 		},
 		{
 			"M0 0C10 10 20 10 30 0C40 -10 50 -10 60 0",

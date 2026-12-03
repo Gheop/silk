@@ -224,7 +224,7 @@ func TestNoopSafeElementReadsStyle(t *testing.T) {
 			}
 			return true
 		})
-		if got, _ := noopSafeElement(p); got != c.want {
+		if got := noopSafeElement(p); got != c.want {
 			t.Errorf("%s: got %v, want %v", c.svg, got, c.want)
 		}
 	}

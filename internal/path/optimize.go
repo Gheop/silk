@@ -18,11 +18,6 @@ type Options struct {
 	// document context.
 	RemoveNoops bool
 
-	// KeepCubics keeps cubics as cubics under RemoveNoops, where elevated
-	// quadratics would otherwise drop two arguments: the caller has
-	// geometry on which that measured unsafe.
-	KeepCubics bool
-
 	// MergeCollinear enables folding runs of collinear line segments into
 	// one. The fill and stroke are identical (same trace, same length for
 	// dashes); only markers attach to the removed vertices, so the caller
@@ -1068,68 +1063,9 @@ func (st *state) cubicTo(c1x, c1y, c2x, c2y, x, y float64, isSmoothIn bool) {
 				args: [7]float64{c1absX, c1absY, c2absX, c2absY, et.x, et.y},
 				endX: qx, endY: qy, c2x: q2ax, c2y: q2ay})
 	}
-	// A cubic whose two quadratic pullbacks agree is an elevated quadratic:
-	// the same curve within the rounding budget, two arguments fewer. A
-	// smooth follower would reflect a control this rewrite discards. Only
-	// clearly curved curves qualify: renderers flatten long near-straight
-	// quadratics and cubics into visibly different polylines, so a control
-	// hugging the chord (under 0.5% of it) keeps the original form.
-	var cqx, cqy float64
-	isQuad := false
-	// The demotion is restricted to provably unstroked geometry, like arc
-	// conversion: renderers tessellate quadratics and cubics differently,
-	// and on a large thin-stroked curve that difference is a visible
-	// sub-pixel ripple a fill would hide. The gate also rules out the
-	// degenerate-handle stalls whose zero chord passes the bulge test
-	// trivially.
-	if !st.nextRefl && st.o.RemoveNoops && !st.o.KeepCubics {
-		q1x, q1y := (3*c1x-st.cx)/2, (3*c1y-st.cy)/2
-		q2x, q2y := (3*c2x-x)/2, (3*c2y-y)/2
-		dx, dy := q1x-q2x, q1y-q2y
-		chx, chy := x-st.cx, y-st.cy
-		// |cross(Q-p0, chord)| = control-to-chord distance × chord length.
-		bulge := math.Abs(((q1x+q2x)/2-st.cx)*chy - ((q1y+q2y)/2-st.cy)*chx)
-		// Max pointwise deviation between the cubic and the elevated
-		// quadratic with the averaged control is |Q1-Q2|/4.
-		if dx*dx+dy*dy <= 16*st.tol*st.tol &&
-			bulge >= 0.005*(chx*chx+chy*chy) {
-			isQuad = true
-			cqx, cqy = (q1x+q2x)/2, (q1y+q2y)/2
-			rx, ry := st.ecx, st.ecy
-			if st.prevQuad {
-				rx, ry = 2*st.ecx-st.eqcx, 2*st.ecy-st.eqcy
-			}
-			iqax, qqax := st.num(cqx, lp)
-			iqay, qqay := st.num(cqy, lp)
-			iqrx, qqrx := st.num(cqx-st.ecx, lp)
-			iqry, qqry := st.num(cqy-st.ecy, lp)
-			if math.Abs(qqax-rx) <= tl && math.Abs(qqay-ry) <= tl {
-				cs = append(cs,
-					cand{op: 't', prec: lp, nargs: 2, gi: [7]uint8{idx, idy},
-						args: [7]float64{et.x - st.ecx, et.y - st.ecy},
-						endX: st.ecx + qdx, endY: st.ecy + qdy, qcx: rx, qcy: ry},
-					cand{op: 'T', prec: lp, nargs: 2, gi: [7]uint8{ix, iy},
-						args: [7]float64{et.x, et.y},
-						endX: qx, endY: qy, qcx: rx, qcy: ry})
-			}
-			cs = append(cs,
-				cand{op: 'q', prec: lp, nargs: 4, gi: [7]uint8{iqrx, iqry, idx, idy},
-					args: [7]float64{cqx - st.ecx, cqy - st.ecy, et.x - st.ecx, et.y - st.ecy},
-					endX: st.ecx + qdx, endY: st.ecy + qdy,
-					qcx: st.ecx + qqrx, qcy: st.ecy + qqry},
-				cand{op: 'Q', prec: lp, nargs: 4, gi: [7]uint8{iqax, iqay, ix, iy},
-					args: [7]float64{cqx, cqy, et.x, et.y},
-					endX: qx, endY: qy, qcx: qqax, qcy: qqay})
-		}
-	}
 	win := st.choose(cs)
 	st.cx, st.cy = x, y
 	st.open = true
-	if isQuad && (win.op|0x20 == 'q' || win.op|0x20 == 't') {
-		st.eqcx, st.eqcy = win.qcx, win.qcy
-		st.prevCubic, st.prevQuad = false, true
-		return
-	}
 	st.ec2x, st.ec2y = win.c2x, win.c2y
 	st.prevCubic, st.prevQuad = true, false
 }
