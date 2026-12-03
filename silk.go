@@ -141,6 +141,7 @@ func optimizeOnce(svg []byte, opts Options, cache *pass.PathCache) ([]byte, erro
 	if opts.RemoveGeneratedIDs || opts.RemoveUnusedIDs {
 		pass.RemoveGeneratedIDs(doc, refs, opts.RemoveUnusedIDs)
 	}
+	pass.OptimizeImages(doc, cache)
 	pass.OptimizePresentation(doc, refs, prec)
 	pass.CollapseGroups(doc, refs)
 	pass.ConvertTransforms(doc, transformPrecision(opts))

@@ -354,7 +354,7 @@ func TestAllocationBudget(t *testing.T) {
 	const budgetCorpus = "testdata/corpus"
 	const (
 		maxAllocs = 158000   // measured 137.5k (go1.27)
-		maxBytes  = 14300000 // measured 12.4MB (go1.27)
+		maxBytes  = 28000000 // measured 24.4MB (go1.27); 12 MB of it is image recompression state
 	)
 	res := testing.Benchmark(func(b *testing.B) { benchCorpus(b, budgetCorpus) })
 	if res.N == 0 {

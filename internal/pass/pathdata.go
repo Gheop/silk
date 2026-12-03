@@ -29,6 +29,10 @@ type PathCache struct {
 	// goroutine, touches it.
 	hulls map[pathCacheKey][]hull
 
+	// images maps an image data URI to its recompressed form, and that
+	// form to itself, so later rounds skip the work.
+	images map[string]string
+
 	// LooseRounding is passed to every path optimization. Set it before the
 	// first use: the cached results depend on it.
 	LooseRounding bool
@@ -57,7 +61,7 @@ type pathCacheVal struct {
 }
 
 func NewPathCache() *PathCache {
-	return &PathCache{m: map[pathCacheKey]pathCacheVal{}, hulls: map[pathCacheKey][]hull{}}
+	return &PathCache{m: map[pathCacheKey]pathCacheVal{}, hulls: map[pathCacheKey][]hull{}, images: map[string]string{}}
 }
 
 // optimize returns the emitted encoding for d under the given options: the
