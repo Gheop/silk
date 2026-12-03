@@ -13,9 +13,9 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk v0.14.0, one machine:
+diagrams and icons), silk v0.15.0, one machine:
 
-- **Size.** Output is 62.5 % of the input in total, 54.2 % per-file median.
+- **Size.** Output is 59.3 % of the input in total, 52.9 % per-file median.
   svgo 4.1.0 reaches 65.6 % and 57.0 %.
 - **Fidelity.** All 100 files pass the pixel gate described in
   [Development and tests](#development-and-tests). svgo 4.1.0 fails 9 of
@@ -23,10 +23,10 @@ diagrams and icons), silk v0.14.0, one machine:
   parse, and two renders that Chrome rejects too, an infographic that loses
   its background (73 % of pixels wrong) and a drawing with strongly wrong
   pixels. The other six exceed the gate's anti-aliasing budget.
-- **Speed in-process.** 90 files in 2.0 s through the Go API. svgo 4.1.0
-  needs 23.5 s through its Node API, startup excluded: about 12× slower.
-- **Speed per process.** One CLI call per file: 2.4 s for all 100 files,
-  against about 50 s for the svgo CLI, about 21× slower. Node startup alone
+- **Speed in-process.** 90 files in 2.5 s through the Go API. svgo 4.1.0
+  needs 24.3 s through its Node API, startup excluded: about 10× slower.
+- **Speed per process.** One CLI call per file: 3.3 s for all 100 files,
+  against about 50 s for the svgo CLI, about 15× slower. Node startup alone
   costs more than silk's whole run on small files: about 2 ms against more
   than 200 ms.
 - **Safe to embed.** Deterministic, idempotent, never panics, bounded time
@@ -34,7 +34,7 @@ diagrams and icons), silk v0.14.0, one machine:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
-  <img alt="Time per file, CLI including process startup, median of 15 runs. 2 KiB file: silk 2.5 ms, svgo 216 ms; 6 KiB file: silk 2.4 ms, svgo 228 ms; 192 KiB file: silk 18.8 ms, svgo 373 ms; 1.6 MiB file: silk 67.3 ms, svgo 556 ms; 5.3 MiB file: silk 224 ms, svgo 1,521 ms." src="docs/speed-light.svg" width="720">
+  <img alt="Time per file, CLI including process startup, median of 15 runs. 2 KiB file: silk 2.3 ms, svgo 225 ms; 6 KiB file: silk 2.5 ms, svgo 238 ms; 192 KiB file: silk 16.8 ms, svgo 383 ms; 1.6 MiB file: silk 71.2 ms, svgo 580 ms; 5.3 MiB file: silk 244 ms, svgo 1,632 ms." src="docs/speed-light.svg" width="720">
 </picture>
 
 ## Quick start
@@ -146,6 +146,7 @@ out, err := silk.Optimize(svgBytes, silk.Options{Precision: 3, Multipass: true})
 | `LooseRounding` | `bool` | off | Lets a coordinate drop its last decimal when the error stays under 0.9 unit of that decimal, like svgo's default rounding, instead of half a unit. About twice the geometric error for smaller path data. Arcs, tiny segments and closing points keep plain rounding. |
 | `RemoveEditorOnly` | `bool` | off | Deletes content that only an editor draws: Inkscape flowed text (`flowRoot`) and mesh gradients. Browsers, resvg and librsvg render none of it; a file reopened in Inkscape loses that text and those gradients. |
 | `KeepUnusedCSS` | `bool` | off | Keeps the style rules whose every selector needs a class or an id that no element carries, and the `color` and text properties that only the page's CSS could read. Turn it on when an HTML page that inlines the SVG may style it. |
+| `KeepRasterImages` | `bool` | off | Leaves PNG and JPEG images embedded as base64 data URIs as written. By default silk recompresses them without changing a decoded pixel, which costs time on image-heavy files. |
 
 `DefaultOptions()` returns
 `{Precision: 3, Multipass: true, RemoveGeneratedIDs: true}`: loose
@@ -165,6 +166,7 @@ is safe: exact numbers, every id kept, and at most 4 rounds.
 | `-loose-rounding` | off | Lets coordinates drop a decimal when the error stays under 0.9 unit of it, like svgo. |
 | `-remove-editor-only` | off | Deletes content only Inkscape draws (`flowRoot` text, mesh gradients). |
 | `-keep-unused-css` | off | Keeps style rules that need a class or id no element carries, and `color` and text properties for the page's CSS. |
+| `-keep-raster-images` | off | Leaves embedded PNG and JPEG data as written: faster on image-heavy files, larger output. |
 
 The library and the CLI read no environment variables.
 
@@ -176,7 +178,9 @@ The library and the CLI read no environment variables.
   filled lets the fill close its subpaths: a last line back to the start
   becomes `z` or goes, and a spare `z` goes. A plain `translate` on
   a path moves into its coordinates. Rounding tracks its error against
-  the emitted point, so it never drifts.
+  the emitted point, so it never drifts. Under a transform that shrinks
+  a subtree, coordinates keep fewer decimals, for the same error once
+  scaled.
 - **Shapes.** `line`, sharp `rect`, `polyline` and `polygon` become paths
   when no stylesheet or script can target them by type. Adjacent identical
   shapes then merge.
@@ -198,6 +202,15 @@ The library and the CLI read no environment variables.
   those classes or ids, or read `color` and `font-size` through
   `currentColor` and `em`; `KeepUnusedCSS` (`-keep-unused-css`) keeps such
   rules and properties.
+- **Embedded images.** PNG and JPEG images inlined as base64 data URIs
+  are recompressed without changing a decoded pixel. A PNG is refiltered
+  and recompressed, and becomes indexed when it has at most 256 colors.
+  A JPEG gets Huffman tables built for its own data, like
+  `jpegtran -optimize`. Color data (gamma, ICC profiles, EXIF
+  orientation) stays; text chunks, comments and XMP go. Every result is
+  decoded and compared with the original before use. Interlaced PNG and
+  progressive JPEG stay as written. `KeepRasterImages`
+  (`-keep-raster-images`) leaves every image as written.
 - **Safety first.** Everything referenced by `url(#…)`, `href`, `aria-*` or
   stylesheet text is untouchable. A stylesheet or a script freezes the
   structural passes, because silk does not resolve selectors.
@@ -262,16 +275,16 @@ the smallest output is in bold). The "silk + options" column adds
 | Coloriage-TDF-Citadelle.svg | 514 KiB | 32.3 % | **31.8 %** | 47.3 % |
 | Ruler_illustration.svg | 52 KiB | **37.2 %** | **37.2 %** | 37.7 % |
 | CrystalTreeofLife_SVG.svg | 593 KiB | 11.7 % | 11.5 % | **11.0 %** |
-| Jade_dragon.svg | 211 KiB | 39.9 % | 39.6 % | **33.6 %** |
-| Feedback_Punkteabfrage.svg | 611 KiB | 27.7 % | 27.7 % | **27.1 %** |
-| Lo-Fi_House_Vinyl_Cover.svg | 2.1 MiB | 34.2 % | 34.2 % | 34.2 % |
+| Jade_dragon.svg | 211 KiB | 39.9 % | 39.5 % | **33.6 %** |
+| Feedback_Punkteabfrage.svg | 611 KiB | **26.3 %** | **26.3 %** | 27.1 % |
+| Lo-Fi_House_Vinyl_Cover.svg | 2.1 MiB | **32.8 %** | **32.8 %** | 34.2 % |
 | Le_Fritkot_BW.svg | 304 KiB | 55.1 % | 54.3 % | **53.6 %** |
-| Fuehrung.svg | 333 KiB | **55.1 %** | **55.1 %** | fails to parse |
-| Pedro_&_Inês_Folktale_Infographic.svg | 2.6 MiB | **97.1 %** | **97.1 %** | 97.2 % |
+| Fuehrung.svg | 333 KiB | **52.5 %** | **52.5 %** | fails to parse |
+| Pedro_&_Inês_Folktale_Infographic.svg | 2.6 MiB | **68.4 %** | **68.4 %** | 97.2 % |
 | NWU_Type_III_AOR_2_Swatch.svg | 2.0 MiB | **82.0 %** | **82.0 %** | 83.1 % |
-| **Whole corpus (100 files)** | 42.3 MiB | 62.5 % | **62.2 %** | 65.6 % |
-| **Per-file median** | | 54.2 % | **53.6 %** | 57.0 % |
-| **Files smaller than svgo's output** | | 46 | 47 | |
+| **Whole corpus (100 files)** | 42.3 MiB | 59.3 % | **59.0 %** | 65.6 % |
+| **Per-file median** | | 52.9 % | **52.5 %** | 57.0 % |
+| **Files smaller than svgo's output** | | 50 | 51 | |
 | **Pixel-gate failures** | | 0 | 0 | 9 |
 
 ¹ svgo's output for `SFI.svg` exceeds the anti-aliasing budget of the pixel
@@ -282,7 +295,7 @@ files newly fail the resvg gate and one passes again; all six come from
 loose rounding.
 
 silk has the lower per-file median, but svgo still writes the smaller
-file for 54 of the 100. Looser rounding closes only about a tenth of the
+file for 50 of the 100. Looser rounding closes only about a tenth of the
 path-data gap. The rest comes from choices silk makes on purpose:
 
 - Tiny segments of stroked paths keep 4 or 5 decimals (one less under a
@@ -375,6 +388,37 @@ hosts millions of freely licensed SVGs; download a mixed sample and point
 MIT, see [LICENSE](LICENSE).
 
 ## Changelog
+
+### v0.15.0: Lossless image recompression, fewer decimals under shrinking transforms (2026-12-03)
+
+- PNG and JPEG images embedded as base64 data URIs are recompressed
+  without changing a decoded pixel. A PNG is refiltered and recompressed,
+  and becomes indexed (exact palette and transparency) when it has at
+  most 256 colors; gamma, chromaticity, ICC and sRGB chunks stay, text
+  and time chunks go. A baseline JPEG gets Huffman tables built for its
+  own data, like `jpegtran -optimize`; EXIF, ICC and Adobe segments
+  stay, comments, XMP and Photoshop resources go. Every result is decoded
+  and compared with the original before use. Stress corpus: −24.7 MB of
+  PNG over 363 files and −3.6 MB of JPEG over 90 files, none larger.
+- New option `KeepRasterImages` (`-keep-raster-images`) leaves embedded
+  images as written, for callers who value time over size.
+- A path under a transform that shrinks it by ×0.4 or less keeps one
+  decimal less per decade, for the same error once scaled. Small
+  canvases keep every decimal, and so do referenced elements and the
+  content of `defs`, `clipPath`, `mask`, `pattern`, `marker` and
+  `symbol`, which other transforms may draw. Stress corpus: −3.7 MB.
+- A dash pattern on a path that nothing strokes no longer buys extra
+  decimals: 1._Sınıf_Çizgi_Çalışması_1 470 → 426 KB.
+- Fixed: a group's transform pushed onto a child with an
+  `animateTransform` vanished in browsers while the animation ran, since
+  the animation replaces the child's own transform.
+- 100-file corpus: 62.5 % → 59.3 % of input in total, per-file median
+  54.2 % → 52.9 % (svgo: 65.6 %, 57.0 %); with both options 59.0 % and
+  52.5 %. silk writes the smaller file for 50 of the 100 (51 with
+  options).
+- Cost: CLI time on the corpus 2.4 → 3.3 s and in-process 2.0 → 2.5 s,
+  almost all of it in image recompression (Pedro_&_Inês: 0.28 s of
+  0.34 s). `KeepRasterImages` skips it.
 
 ### v0.14.1: Page CSS keeps color and text properties (2026-12-03)
 
