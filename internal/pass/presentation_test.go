@@ -390,3 +390,10 @@ func TestEntityStyleStaysWhenShorter(t *testing.T) {
 		t.Errorf("entity style expanded: %s", got)
 	}
 }
+
+func TestStyleQuotesBecomeSingle(t *testing.T) {
+	in := `<svg><style>text{fill:red}</style><text style='font-family: "Arial";isolation:isolate'>a</text></svg>`
+	if got := runPresentation(t, in, 3); !strings.Contains(got, `style="font-family:'Arial';isolation:isolate"`) {
+		t.Errorf("got %s", got)
+	}
+}

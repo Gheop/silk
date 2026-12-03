@@ -395,6 +395,12 @@ func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int) {
 		}
 		b.WriteString(d.prop)
 		b.WriteByte(':')
+		if strings.Contains(d.val, `"`) && !strings.Contains(d.val, "'") && !containsFold(d.val, "url(") {
+			// The attribute is written in double quotes, where each " costs
+			// &quot;. A CSS string reads the same in single quotes.
+			b.WriteString(strings.ReplaceAll(d.val, `"`, "'"))
+			continue
+		}
 		b.WriteString(d.val)
 	}
 	if s := b.String(); s != v {
