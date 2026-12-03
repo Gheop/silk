@@ -145,7 +145,7 @@ out, err := silk.Optimize(svgBytes, silk.Options{Precision: 3, Multipass: true})
 | `RemoveUnusedIDs` | `bool` | off | Also drops named ids (`icon-home`, `logo`) that nothing in the document references, like svgo. Turn it on only when no other file or page links into the SVG (`sprite.svg#icon-home`). |
 | `LooseRounding` | `bool` | off | Lets a coordinate drop its last decimal when the error stays under 0.9 unit of that decimal, like svgo's default rounding, instead of half a unit. About twice the geometric error for smaller path data. Arcs, tiny segments and closing points keep plain rounding. |
 | `RemoveEditorOnly` | `bool` | off | Deletes content that only an editor draws: Inkscape flowed text (`flowRoot`) and mesh gradients. Browsers, resvg and librsvg render none of it; a file reopened in Inkscape loses that text and those gradients. |
-| `KeepUnusedCSS` | `bool` | off | Keeps the style rules whose every selector needs a class or an id that no element carries. Turn it on when an HTML page that inlines the SVG may set those classes or ids. |
+| `KeepUnusedCSS` | `bool` | off | Keeps the style rules whose every selector needs a class or an id that no element carries, and the `color` and text properties that only the page's CSS could read. Turn it on when an HTML page that inlines the SVG may style it. |
 
 `DefaultOptions()` returns
 `{Precision: 3, Multipass: true, RemoveGeneratedIDs: true}`: loose
@@ -164,7 +164,7 @@ is safe: exact numbers, every id kept, and at most 4 rounds.
 | `-remove-unused-ids` | off | Also deletes named ids that nothing in the document references. Breaks links from other files, like `sprite.svg#icon`. |
 | `-loose-rounding` | off | Lets coordinates drop a decimal when the error stays under 0.9 unit of it, like svgo. |
 | `-remove-editor-only` | off | Deletes content only Inkscape draws (`flowRoot` text, mesh gradients). |
-| `-keep-unused-css` | off | Keeps style rules that need a class or id no element carries. |
+| `-keep-unused-css` | off | Keeps style rules that need a class or id no element carries, and `color` and text properties for the page's CSS. |
 
 The library and the CLI read no environment variables.
 
@@ -195,8 +195,9 @@ The library and the CLI read no environment variables.
   text properties on shapes that hold no text and a `color` that no
   `currentColor` reads. A style rule goes when every selector needs a class or an
   id that no element carries. An HTML page that inlines the SVG could set
-  those classes or ids; `KeepUnusedCSS` (`-keep-unused-css`) keeps such
-  rules.
+  those classes or ids, or read `color` and `font-size` through
+  `currentColor` and `em`; `KeepUnusedCSS` (`-keep-unused-css`) keeps such
+  rules and properties.
 - **Safety first.** Everything referenced by `url(#…)`, `href`, `aria-*` or
   stylesheet text is untouchable. A stylesheet or a script freezes the
   structural passes, because silk does not resolve selectors.
@@ -374,6 +375,15 @@ hosts millions of freely licensed SVGs; download a mixed sample and point
 MIT, see [LICENSE](LICENSE).
 
 ## Changelog
+
+### v0.14.1: Page CSS keeps color and text properties (2026-12-03)
+
+- Fixed: with `KeepUnusedCSS`, silk dropped `color` and text properties
+  that nothing in the document reads, but that the CSS of a page
+  inlining the SVG can read: `.icon{fill:currentColor}` then painted
+  the icon in the page's text color, and `stroke-width:.1em` lost its
+  `font-size`. With the option on, both now stay. Default output is
+  unchanged.
 
 ### v0.14.0: Inline style cleanup (2026-12-03)
 
