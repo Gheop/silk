@@ -60,6 +60,15 @@ func ConvertTransforms(doc *dom.Node, prec int) {
 			m.e = quantizeTo(m.e, tp)
 			m.f = quantizeTo(m.f, tp)
 			if m == identity {
+				// A gradient or pattern that points to another through href
+				// inherits its transform unless it sets one: there the
+				// identity blocks the inheritance and must stay.
+				if attr != "transform" && (n.HasAttr("href") || n.HasAttr("xlink:href")) {
+					if len("scale(1)") < len(v) {
+						n.SetAttr(attr, "scale(1)")
+					}
+					continue
+				}
 				n.RemoveAttr(attr)
 				continue
 			}

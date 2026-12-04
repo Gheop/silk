@@ -22,6 +22,13 @@ func TestConvertTransforms(t *testing.T) {
 		{`<g transform="translate(0,0)"/>`, `<g/>`, 5},
 		{`<g transform="matrix(1,0,0,1,0,0)"/>`, `<g/>`, 5},
 		{`<g transform="scale(1)"/>`, `<g/>`, 5},
+		{`<linearGradient gradientTransform="matrix(1 0 0 1 0 0)"/>`, `<linearGradient/>`, 5},
+		// Through href a gradient or pattern inherits the transform it
+		// does not set: the identity stays, in its shortest form.
+		{`<linearGradient xlink:href="#a" gradientTransform="matrix(1, 0, 0, 1, 0, 0)"/>`, `<linearGradient xlink:href="#a" gradientTransform="scale(1)"/>`, 5},
+		{`<pattern href="#p" patternTransform="translate(0)"/>`, `<pattern href="#p" patternTransform="scale(1)"/>`, 5},
+		{`<pattern href="#p" patternTransform="scale(1)"/>`, `<pattern href="#p" patternTransform="scale(1)"/>`, 5},
+		{`<use href="#u" transform="translate(0 0)"/>`, `<use href="#u"/>`, 5},
 		// Lists collapse into one short form.
 		{`<g transform="translate(10,20) translate(5,-3)"/>`, `<g transform="translate(15 17)"/>`, 5},
 		{`<g transform="scale(2) scale(3,4)"/>`, `<g transform="scale(6 8)"/>`, 5},
