@@ -220,8 +220,10 @@ func relativeToInherited(name, value string) bool {
 
 // hugeCoordinate bounds the own-space coordinates of a path that may carry
 // its own transform: librsvg (cairo's 24.8 fixed point) drops such a path
-// from about 2^23, and keeps it under a transformed group.
-const hugeCoordinate = 1 << 22
+// once a coordinate, times the zoom of the viewBox and the ancestors, passes
+// about 2^23, and keeps it under a transformed group. The zoom is unknown
+// here (it depends on the render size): 2^16 leaves a factor of 128.
+const hugeCoordinate = 1 << 16
 
 // librsvgTransformSafe reports whether child may take a transform of its own
 // without librsvg rendering it differently from the same transform on a
