@@ -1,6 +1,7 @@
 package pass
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -141,6 +142,10 @@ func OptimizePresentation(doc *dom.Node, refs *Refs, prec int) {
 		if n.Kind != dom.KindElement {
 			return true
 		}
+		var held []heldAttr
+		if refs.attrSelectors != nil {
+			held = holdSelected(n, refs.attrSelectors)
+		}
 		optimizeStyleAttr(n, refs, prec, inertLayout)
 		dropTextProps(n, refs)
 		if colorUsers != nil && n.HasAttr("color") && !colorUsers[n] && !inheritsCurrentColor(n) {
@@ -191,8 +196,67 @@ func OptimizePresentation(doc *dom.Node, refs *Refs, prec int) {
 			roundAttr(n, name, -1)
 		}
 		optimizeColorAttrs(n, refs, names)
+		restoreHeld(n, held)
 		return true
 	})
+}
+
+// heldAttr is an attribute a stylesheet selector reads, as it was before
+// the element's rewrite.
+type heldAttr struct {
+	name, value       string
+	present, readable bool
+}
+
+// holdSelected records the attributes of n that a stylesheet selects on,
+// present or not, and the style attribute they may come from:
+// [opacity^="0"] stops matching once 0.2 becomes .2, and [fill] starts
+// matching when a style declaration turns into an attribute.
+func holdSelected(n *dom.Node, selected map[string]bool) []heldAttr {
+	names := make([]string, 0, len(selected)+1)
+	for name := range selected {
+		names = append(names, name)
+	}
+	slices.Sort(names) // restored in a fixed order: the output stays deterministic
+	for i := range n.Attrs {
+		if name := n.Attrs[i].Name; name != localName(name) && selected[localName(name)] {
+			names = append(names, name)
+		}
+	}
+	held := make([]heldAttr, 0, len(names)+1)
+	for _, name := range names {
+		v, ok := n.AttrValue(name)
+		held = append(held, heldAttr{name, v, n.HasAttr(name), ok})
+	}
+	v, ok := n.AttrValue("style")
+	return append(held, heldAttr{"style", v, n.HasAttr("style"), ok})
+}
+
+// restoreHeld undoes the rewrite of the held attributes, and of the style
+// attribute with them when one of them changed.
+func restoreHeld(n *dom.Node, held []heldAttr) {
+	if len(held) == 0 {
+		return
+	}
+	changed := false
+	for _, h := range held[:len(held)-1] {
+		v, ok := n.AttrValue(h.name)
+		if n.HasAttr(h.name) != h.present || (h.present && h.readable && (!ok || v != h.value)) {
+			changed = true
+			break
+		}
+	}
+	if !changed {
+		return
+	}
+	for _, h := range held {
+		switch {
+		case !h.present:
+			n.RemoveAttr(h.name)
+		case h.readable:
+			n.SetAttr(h.name, h.value)
+		}
+	}
 }
 
 // attrNames appends n's attribute names to dst, each once: the accessors

@@ -36,6 +36,11 @@ type Refs struct {
 	// fragment picks the element), or an external stylesheet.
 	idSelectors bool
 
+	// attrSelectors holds the local attribute names a stylesheet selects
+	// on ([opacity^="0"], [xlink|href]): rewriting such a value, even to
+	// an equal number, can change which rules match.
+	attrSelectors map[string]bool
+
 	// HasScript is set when a <script> element or an event handler
 	// attribute (onclick, onload...) exists: code can address any element
 	// by id, read attributes and restructure the tree, so structural passes
@@ -100,6 +105,10 @@ var urlRefPattern = regexp.MustCompile(`url\(\s*['"]?#([^'")]+)['"]?\s*\)`)
 // multibyte rune and record a truncated id that matches nothing.
 var cssHashPattern = regexp.MustCompile(`#([\pL_][\pL\pN_.-]*)`)
 
+// cssAttrPattern captures the local name of an attribute selector, after an
+// optional namespace prefix (xlink|href) but not the |= operator ([id|="a"]).
+var cssAttrPattern = regexp.MustCompile(`\[\s*([-\w*]*)(\|[-\w]+)?`)
+
 // Analyze builds the reference graph for a document.
 func Analyze(doc *dom.Node) *Refs {
 	r := &Refs{ids: map[string]bool{}}
@@ -121,6 +130,16 @@ func Analyze(doc *dom.Node) *Refs {
 			for _, c := range n.Children {
 				for _, m := range cssHashPattern.FindAllSubmatch(c.Raw(), -1) {
 					r.ids[string(m[1])] = true
+				}
+				for _, m := range cssAttrPattern.FindAllSubmatch(c.Raw(), -1) {
+					if r.attrSelectors == nil {
+						r.attrSelectors = map[string]bool{}
+					}
+					name := m[1]
+					if len(m[2]) > 0 {
+						name = m[2][1:]
+					}
+					r.attrSelectors[string(name)] = true
 				}
 				if css := c.Raw(); bytes.Contains(css, []byte("[id")) || bytes.Contains(css, []byte(":target")) || bytes.Contains(css, []byte("@import")) {
 					r.idSelectors = true

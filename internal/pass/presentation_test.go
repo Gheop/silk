@@ -427,3 +427,21 @@ b</text></svg>`},
 		}
 	}
 }
+
+func TestOptimizePresentationKeepsSelectedAttributes(t *testing.T) {
+	doc := parse(t, `<svg><style>[opacity^="0"],[xlink|href],[id|="a"],[*|fill]{fill:red}</style>`+
+		`<rect opacity="0.50" fill="#ff0000" stroke="#ff0000" style="fill-opacity:0.50"/></svg>`)
+	refs := Analyze(doc)
+	for _, name := range []string{"opacity", "href", "id", "fill"} {
+		if !refs.attrSelectors[name] {
+			t.Errorf("selector on %s not recorded: %v", name, refs.attrSelectors)
+		}
+	}
+	OptimizePresentation(doc, refs, 3)
+	got := string(dom.Serialize(doc))
+	for _, want := range []string{`opacity="0.50"`, `fill="#ff0000"`, `style="fill-opacity:0.50"`, `stroke="red"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in %s", want, got)
+		}
+	}
+}
