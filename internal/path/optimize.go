@@ -1033,6 +1033,14 @@ func (st *state) reflC() (float64, float64) {
 	return st.refCur()
 }
 
+// absExact reports whether the emitted current point, written absolutely at
+// prec, parses to the very point both a float64 consumer and a float32 one
+// (Chrome) reached by summing the emitted relative offsets.
+func (st *state) absExact(prec int) bool {
+	qx, qy := quantize(st.ecx, prec), quantize(st.ecy, prec)
+	return qx == st.ecx && qy == st.ecy && float32(qx) == st.x32 && float32(qy) == st.y32
+}
+
 func (st *state) cubicTo(c1x, c1y, c2x, c2y, x, y float64, isSmoothIn bool) {
 	if isSmoothIn {
 		// The input gave no explicit first control; the consumer derives it.
@@ -1059,38 +1067,98 @@ func (st *state) cubicTo(c1x, c1y, c2x, c2y, x, y float64, isSmoothIn bool) {
 	}
 	st.flushPending()
 	et := st.endpointFor(x, y)
-	// A control point that exactly coincides with its anchor is a degenerate
-	// handle: the tangent it denotes has no direction, and the rebasing
-	// residue must not invent one — a stroke cap or join renders whatever
-	// direction the residue happens to point in. Pin it to the emitted
-	// anchor instead.
+	// A control within rounding tolerance of an anchor is a handle of that
+	// anchor: it follows the anchor as emitted, at its exact offset. Left at
+	// its absolute position, it takes the anchor's rounding residue for a
+	// tangent, which Cairo (librsvg) strokes and miters along however short,
+	// where Skia and tiny-skia ignore a vector under an epsilon. A control
+	// exactly on its anchor stays exactly on it: no direction.
+	// handleOf names the anchor p is a handle of: 's' (start), 'e' (end)
+	// or 0 (neither). When both are within tolerance (a tiny curve), the
+	// nearer wins, so a control exactly on one anchor stays on it.
+	handleOf := func(px, py float64) byte {
+		ds := max(math.Abs(px-st.cx), math.Abs(py-st.cy))
+		de := max(math.Abs(px-x), math.Abs(py-y))
+		switch {
+		case ds > st.tol && de > st.tol:
+			return 0
+		case ds <= de:
+			return 's'
+		}
+		return 'e'
+	}
 	c1relX, c1relY, c1absX, c1absY := c1x-st.ecx, c1y-st.ecy, c1x, c1y
-	if !isSmoothIn && c1x == st.cx && c1y == st.cy {
-		c1relX, c1relY, c1absX, c1absY = 0, 0, st.ecx, st.ecy
+	var c1Start, c1End, c1Zero bool
+	c1Of := byte(0)
+	if !isSmoothIn {
+		c1Of = handleOf(c1x, c1y)
+	}
+	if isSmoothIn {
+		rx, ry := st.reflC()
+		c1Start = rx == st.ecx && ry == st.ecy
+		c1Zero = c1Start
+	} else if c1Of == 's' {
+		c1Start = true
+		c1relX, c1relY = c1x-st.cx, c1y-st.cy
+		c1absX, c1absY = st.ecx+c1relX, st.ecy+c1relY
+		c1Zero = c1relX == 0 && c1relY == 0
+	} else if c1Of == 'e' {
+		c1End = true
+		c1absX, c1absY = et.x+(c1x-x), et.y+(c1y-y)
+		c1relX, c1relY = c1absX-st.ecx, c1absY-st.ecy
 	}
 	c2relX, c2relY, c2absX, c2absY := c2x-st.ecx, c2y-st.ecy, c2x, c2y
-	if c2x == x && c2y == y {
-		c2relX, c2relY = et.x-st.ecx, et.y-st.ecy
-		c2absX, c2absY = et.x, et.y
-	} else if c2x == st.cx && c2y == st.cy {
+	var c2Zero bool
+	c2Of := handleOf(c2x, c2y)
+	if c2Of == 'e' {
+		c2absX, c2absY = et.x+(c2x-x), et.y+(c2y-y)
+		c2relX, c2relY = c2absX-st.ecx, c2absY-st.ecy
+	} else if c2Of == 's' {
 		// A second control on the START anchor carries the outgoing tangent
 		// of a doubly degenerate curve; keeping its absolute position while
 		// the anchor rounds would leave it BEHIND the new anchor and flip
 		// that tangent (a stroked miter renders the flip).
-		c2relX, c2relY, c2absX, c2absY = 0, 0, st.ecx, st.ecy
+		c2relX, c2relY = c2x-st.cx, c2y-st.cy
+		c2absX, c2absY = st.ecx+c2relX, st.ecy+c2relY
+		c2Zero = c2relX == 0 && c2relY == 0
 	}
+	// The vectors are taken before the absolute forms may move c2 below:
+	// both placements draw the same chord.
 	lp := et.withMin(st.dirPrec(
 		c1relX, c1relY, // start tangent (zero when pinned: no direction)
-		c2x-c1x, c2y-c1y, // control-polygon edge
-		et.x-c2x, et.y-c2y, // end tangent
+		c2absX-c1absX, c2absY-c1absY, // control-polygon edge
+		et.x-c2absX, et.y-c2absY, // end tangent
 		et.x-st.ecx, et.y-st.ecy)) // chord
+	absC2Zero := c2Zero
+	if c1Zero && c2Zero && !st.nextRefl {
+		// Both controls on the start: the curve is its chord, and so is the
+		// curve with the second control on the end. The relative forms
+		// write the start as an exact "0 0"; the absolute ones take the end,
+		// whose own digits carry it exactly. A smooth follower would reflect
+		// the moved control, hence the guard.
+		c2absX, c2absY, absC2Zero = et.x, et.y, false
+	}
 	ql := func(v float64) float64 { return quantize(v, lp) }
 	tl := tolAt(lp)
 	smoothOK := isSmoothIn
-	if !smoothOK {
+	if !smoothOK && !c1End {
+		// A reflection landing near a short handle gives it the
+		// reflection's residue for a direction: only an exact one keeps it.
+		// A handle of the end anchor would need the reflection to hit it as
+		// the consumer sums it: never relied on.
 		rx, ry := st.reflC()
-		smoothOK = math.Abs(ql(c1x)-rx) <= tl && math.Abs(ql(c1y)-ry) <= tl
+		if c1Start {
+			smoothOK = rx == c1absX && ry == c1absY
+		} else {
+			smoothOK = math.Abs(ql(c1x)-rx) <= tl && math.Abs(ql(c1y)-ry) <= tl
+		}
 	}
+	// An absolute control on the start anchor is the start only if its
+	// digits parse to the point the consumer reached by summing relative
+	// offsets; otherwise the parse gap becomes the tangent.
+	exact := st.absExact(lp)
+	absSOK := !absC2Zero || exact
+	absCOK := absSOK && (!c1Zero || isSmoothIn || exact)
 	st.nn = 0
 	ix, qx := st.num(et.x, lp)
 	iy, qy := st.num(et.y, lp)
@@ -1106,10 +1174,13 @@ func (st *state) cubicTo(c1x, c1y, c2x, c2y, x, y float64, isSmoothIn bool) {
 			cand{op: 's', prec: lp, nargs: 4, gi: [7]uint8{i2rx, i2ry, idx, idy},
 				args: [7]float64{c2relX, c2relY, et.x - st.ecx, et.y - st.ecy},
 				endX: st.ecx + qdx, endY: st.ecy + qdy,
-				c2x: st.ecx + q2rx, c2y: st.ecy + q2ry},
-			cand{op: 'S', prec: lp, nargs: 4, gi: [7]uint8{i2ax, i2ay, ix, iy},
-				args: [7]float64{c2absX, c2absY, et.x, et.y},
-				endX: qx, endY: qy, c2x: q2ax, c2y: q2ay})
+				c2x: st.ecx + q2rx, c2y: st.ecy + q2ry})
+		if absSOK {
+			cs = append(cs,
+				cand{op: 'S', prec: lp, nargs: 4, gi: [7]uint8{i2ax, i2ay, ix, iy},
+					args: [7]float64{c2absX, c2absY, et.x, et.y},
+					endX: qx, endY: qy, c2x: q2ax, c2y: q2ay})
+		}
 	}
 	if !isSmoothIn {
 		i1rx, _ := st.num(c1relX, lp)
@@ -1120,10 +1191,13 @@ func (st *state) cubicTo(c1x, c1y, c2x, c2y, x, y float64, isSmoothIn bool) {
 			cand{op: 'c', prec: lp, nargs: 6, gi: [7]uint8{i1rx, i1ry, i2rx, i2ry, idx, idy},
 				args: [7]float64{c1relX, c1relY, c2relX, c2relY, et.x - st.ecx, et.y - st.ecy},
 				endX: st.ecx + qdx, endY: st.ecy + qdy,
-				c2x: st.ecx + q2rx, c2y: st.ecy + q2ry},
-			cand{op: 'C', prec: lp, nargs: 6, gi: [7]uint8{i1ax, i1ay, i2ax, i2ay, ix, iy},
-				args: [7]float64{c1absX, c1absY, c2absX, c2absY, et.x, et.y},
-				endX: qx, endY: qy, c2x: q2ax, c2y: q2ay})
+				c2x: st.ecx + q2rx, c2y: st.ecy + q2ry})
+		if absCOK {
+			cs = append(cs,
+				cand{op: 'C', prec: lp, nargs: 6, gi: [7]uint8{i1ax, i1ay, i2ax, i2ay, ix, iy},
+					args: [7]float64{c1absX, c1absY, c2absX, c2absY, et.x, et.y},
+					endX: qx, endY: qy, c2x: q2ax, c2y: q2ay})
+		}
 	}
 	win := st.choose(cs)
 	st.cx, st.cy = x, y

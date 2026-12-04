@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="95 40 30 30" width="300" height="300">
+  <!-- The curve's controls sit on its start anchor, the second 3e-6 off.
+       Rounding the anchor must carry them along: left behind, they make
+       a tangent out of the rounding residue, which librsvg (Cairo) miters
+       along where Chrome and resvg ignore so short a vector. -->
+  <path d="m107.92486 51.676586-5.57323-3e-6c0 0 0 3e-6 0 6.687895l5.57323 0z" fill="none" stroke="#000" stroke-width="1.11"/>
+</svg>

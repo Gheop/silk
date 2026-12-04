@@ -456,6 +456,139 @@ func TestDoublyDegenerateCubicKeepsOutgoingTangent(t *testing.T) {
 	}
 }
 
+// strayHandles parses d the way a float64 consumer does (librsvg: relative
+// offsets summed onto the current point, smooth controls reflected) and
+// lists every curve control lying off an anchor by less than gap: a
+// tangent of that length is rounding residue, and Cairo strokes and miters
+// along it, where Skia and tiny-skia ignore it.
+func strayHandles(t *testing.T, d string, gap float64) []string {
+	t.Helper()
+	cs, err := Parse([]byte(d))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	var x, y, sx, sy, rx, ry, qx, qy float64
+	stray := func(c Cmd, px, py, ax, ay float64) {
+		if dx, dy := px-ax, py-ay; (dx != 0 || dy != 0) && math.Abs(dx) < gap && math.Abs(dy) < gap {
+			out = append(out, fmt.Sprintf("%v: control (%g,%g) off anchor by (%g,%g)", c, px, py, dx, dy))
+		}
+	}
+	prev := byte(0)
+	for _, c := range cs {
+		ox, oy := 0.0, 0.0
+		if c.Op >= 'a' {
+			ox, oy = x, y
+		}
+		op := c.Op | 0x20
+		var nx, ny float64
+		switch op {
+		case 'm', 'l', 't':
+			nx, ny = ox+c.Args[0], oy+c.Args[1]
+		case 'h':
+			nx, ny = ox+c.Args[0], y
+		case 'v':
+			nx, ny = x, oy+c.Args[0]
+		case 'z':
+			nx, ny = sx, sy
+		case 'c':
+			nx, ny = ox+c.Args[4], oy+c.Args[5]
+		case 's', 'q':
+			nx, ny = ox+c.Args[2], oy+c.Args[3]
+		case 'a':
+			nx, ny = ox+c.Args[5], oy+c.Args[6]
+		}
+		switch op {
+		case 'c', 's':
+			c1x, c1y := x, y
+			if op == 'c' {
+				c1x, c1y = ox+c.Args[0], oy+c.Args[1]
+			} else if prev == 'c' || prev == 's' {
+				c1x, c1y = 2*x-rx, 2*y-ry
+			}
+			i := 0
+			if op == 'c' {
+				i = 2
+			}
+			c2x, c2y := ox+c.Args[i], oy+c.Args[i+1]
+			stray(c, c1x, c1y, x, y)
+			stray(c, c1x, c1y, nx, ny)
+			stray(c, c2x, c2y, x, y)
+			stray(c, c2x, c2y, nx, ny)
+			rx, ry = c2x, c2y
+		case 'q', 't':
+			cx, cy := x, y
+			if op == 'q' {
+				cx, cy = ox+c.Args[0], oy+c.Args[1]
+			} else if prev == 'q' || prev == 't' {
+				cx, cy = 2*x-qx, 2*y-qy
+			}
+			stray(c, cx, cy, x, y)
+			stray(c, cx, cy, nx, ny)
+			qx, qy = cx, cy
+		}
+		x, y = nx, ny
+		if op == 'm' {
+			sx, sy = x, y
+		}
+		prev = op
+	}
+	return out
+}
+
+func TestCoincidentControlsStayOnTheirAnchors(t *testing.T) {
+	// Each input has controls exactly on their anchors. Rounding the
+	// anchors must carry those controls along, or librsvg strokes the
+	// residue as a tangent: a miter spike or a notch at a corner the input
+	// drew straight.
+	cases := []string{
+		// First control on the END anchor, equal to the reflection of the
+		// previous curve in exact arithmetic only.
+		"M742.99897,309.45489 L756.0158200000003,307.70871000000005" +
+			"c-4.39943 1.6941-8.39253 2.76584-10.38923 3.30175" +
+			"c-1.9967 .53591-1.9967 .53591-1.9967 .53591c0 0 0 0 0 0c0 0 0 0-.63092-2.09152z",
+		// Both controls on a start reached by relative sums, before a
+		// close that wants the absolute form.
+		"M719.43072,325.23451 L706.63781,328.2058100000001" +
+			"c4.21917-2.10321 8.0928-3.54838 10.02976-4.27101" +
+			"c1.93695-.72264 1.93695-.72264 1.93695-.72264c0 0 0 0 0 0c0 0 0 0 .8262 2.02235z",
+	}
+	for _, d := range cases {
+		for _, prec := range []int{3, 4} {
+			out := opt(t, d, Options{Precision: prec})
+			for _, s := range strayHandles(t, out, 0.01) {
+				t.Errorf("precision %d: %s\n  in:  %s\n  out: %s", prec, s, d, out)
+			}
+		}
+	}
+}
+
+func TestShortHandleKeepsItsOffset(t *testing.T) {
+	// A control a hair off its anchor follows the anchor as emitted, at
+	// its exact offset: its direction is the tangent librsvg strokes, and
+	// resvg too once it is long enough. Here the first control sits on the
+	// start and the second 3e-6 below it, along the chord.
+	out := opt(t, "M107.92486,51.676586l-5.57323,-3e-6c0,0 0,3e-6 0,6.687895l5.57323 0z", Options{Precision: 3})
+	if !strings.Contains(out, "s0 3e-6") {
+		t.Errorf("second control lost its offset from the start: %s", out)
+	}
+	// A first control 2e-4 off the start, across the chord.
+	out = opt(t, "M107.92486,51.676586l-5.57323,0c.0002 .0002 .5 6 0 6.687895l5.57323 0z", Options{Precision: 3})
+	if !strings.Contains(out, "c2e-4 2e-4") {
+		t.Errorf("first control lost its offset from the start: %s", out)
+	}
+}
+
+func TestDoublyDegenerateCurveKeepsRelativeZeroHandle(t *testing.T) {
+	// Both controls on the start: the relative form writes the second
+	// one as an exact "0 0", no costlier than before the fix.
+	out := opt(t, "M709.38281 317.21037c4.21917-2.10321 8.0928-3.54838 10.02976-4.27101"+
+		"c0 0 0 0-5.17 8.99365l-2-9", Options{Precision: 3})
+	if !strings.Contains(out, "0 0-5.17 8.994") {
+		t.Errorf("doubly degenerate curve lost its zero handle: %s", out)
+	}
+}
+
 func TestArcCandidateBoundDoesNotOvercount(t *testing.T) {
 	// After a flag no separator is written, so the absolute form here is
 	// one byte shorter than the relative one and must not be pruned.
