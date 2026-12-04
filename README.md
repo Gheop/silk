@@ -13,7 +13,7 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk v0.17.0, one machine:
+diagrams and icons), silk v0.17.1, one machine:
 
 - **Size.** Output is 56.9 % of the input in total, 51.8 % per-file median.
   svgo 4.1.0 reaches 65.6 % and 57.0 %; the best of five other optimizers,
@@ -191,7 +191,8 @@ The library and the CLI read no environment variables.
   an editor numbered and nothing references go too; named ids stay.
   Transform lists flatten. Gradients with the same stops share one list
   through `href`. The first `tspan` of a text drops an `x` or `y` that
-  repeats the text's own. A run of siblings that repeat the same inherited
+  repeats the text's own, unless it sets its own `text-anchor`,
+  `direction` or `writing-mode`. A run of siblings that repeat the same inherited
   attributes (fill, stroke, font) moves into a group that sets them once.
   Adjacent paths with identical attributes merge
   when about a pixel separates them: their boxes, or else the convex hulls
@@ -353,7 +354,7 @@ the resvg pixel gate, then how many of those Chrome rejects too:
 
 | Tool | Version | Total | Median | Not processed | Gate failures (Chrome too) | CLI time |
 |---|---|---:|---:|---:|---:|---:|
-| **silk** | 0.17.0 | **56.9 %** | **51.8 %** | 0 | 0 (0) | 3.2 s |
+| **silk** | 0.17.1 | **56.9 %** | **51.8 %** | 0 | 0 (0) | 3.2 s |
 | oxvg | 0.0.10 | 64.2 % | 55.0 % | 0 | 27 (10) | 4.9 s |
 | svgo | 4.1.0 | 65.6 % | 57.0 % | 1 | 8 (2) | 48.1 s |
 | svgm | 0.4.0 | 65.7 % | 56.5 % | 1 | 34 (14) | 8.6 s |
@@ -436,6 +437,17 @@ hosts millions of freely licensed SVGs; download a mixed sample and point
 MIT, see [LICENSE](LICENSE).
 
 ## Changelog
+
+### v0.17.1: Text anchors kept under librsvg (2026-12-04)
+
+- Fixed: a `tspan` that sets its own `text-anchor`, `direction`,
+  `writing-mode` or `unicode-bidi` lost a position that repeated its
+  text's. librsvg lays a text chunk out with the properties of the element
+  that holds its position, so a centered line moved right. resvg and Chrome
+  render it unchanged, which is why the pixel gate missed it. Such a
+  `tspan` now keeps its position. Of the 1,116 stress files the pass
+  changes, 74 rendered differently under librsvg with v0.17.0, and none
+  with v0.17.1. The corpus grows by 109 bytes over 2 files.
 
 ### v0.17.0: Gradient stops shared under page CSS, repeated text positions (2026-12-04)
 
