@@ -20,10 +20,16 @@ const xlinkNS = "http://www.w3.org/1999/xlink"
 // The holder defines nothing but its id, so the members inherit the stops
 // and nothing else. Only gradients without an href of their own take part:
 // for them the href is new and carries nothing but those stops.
+//
+// For a page (PageCSS) the holder is one of the members, so no new id is
+// written that could match one of the page's: a bare member, or one whose
+// every attribute each other member sets too, so they inherit nothing from
+// it. A page rule that selects stops through the id of a member that gives
+// them up stops matching; one through a class or an ancestor still does.
 func ShareGradientStops(doc *dom.Node, refs *Refs) {
 	// A stylesheet can select stops by position or by their gradient's id,
 	// and a script can read them: moving stops would change what matches.
-	if refs.Dynamic() || refs.PageCSS {
+	if refs.Dynamic() {
 		return
 	}
 	root := rootSVG(doc)
@@ -37,6 +43,7 @@ func ShareGradientStops(doc *dom.Node, refs *Refs) {
 	groups := map[string]*group{}
 	var order []string
 	ids := map[string]bool{}
+	parents := map[*dom.Node]string{}
 	doc.Walk(func(n *dom.Node) bool {
 		if n.Kind != dom.KindElement {
 			return true
@@ -45,9 +52,23 @@ func ShareGradientStops(doc *dom.Node, refs *Refs) {
 			ids[id] = true
 		}
 		if key, ok := stopKey(n); ok {
+			stopsLen := len(key) - len(n.Name)
+			if refs.PageCSS {
+				// A page rule can reach the stops through a class on the
+				// gradient (.brand stop) or through an ancestor (#icon
+				// stop): keep classed gradients out, and the holder under
+				// the same parent as its members.
+				if n.HasAttr("class") {
+					return false
+				}
+				if _, seen := parents[n.Parent]; !seen {
+					parents[n.Parent] = strconv.Itoa(len(parents)) + ":"
+				}
+				key = parents[n.Parent] + key
+			}
 			g := groups[key]
 			if g == nil {
-				g = &group{stops: len(key) - len(n.Name)}
+				g = &group{stops: stopsLen}
 				groups[key] = g
 				order = append(order, key)
 			}
@@ -81,6 +102,11 @@ func ShareGradientStops(doc *dom.Node, refs *Refs) {
 			if bare(m) {
 				holder = m
 				break
+			}
+		}
+		if holder == nil && refs.PageCSS {
+			if holder = coveredMember(g.members); holder == nil {
+				continue
 			}
 		}
 		// Exact byte balance. Each member that drops its stops loses them
@@ -177,6 +203,35 @@ func stopKey(n *dom.Node) (string, bool) {
 // at it passes on its stops alone.
 func bare(n *dom.Node) bool {
 	return len(n.Attrs) == 1 && n.Attrs[0].Name == "id"
+}
+
+// coveredMember returns the first member with an id whose attributes the
+// other members all set too: pointing at it passes on its stops alone.
+func coveredMember(members []*dom.Node) *dom.Node {
+	for _, m := range members {
+		if id, ok := m.AttrValue("id"); !ok || id == "" {
+			continue
+		}
+		covered := true
+		for _, o := range members {
+			if o == m {
+				continue
+			}
+			for _, a := range m.Attrs {
+				if a.Name != "id" && !o.HasAttr(a.Name) {
+					covered = false
+					break
+				}
+			}
+			if !covered {
+				break
+			}
+		}
+		if covered {
+			return m
+		}
+	}
+	return nil
 }
 
 func rootSVG(doc *dom.Node) *dom.Node {

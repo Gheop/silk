@@ -64,3 +64,47 @@ func TestShareGradientStopsAvoidsReferencedIDs(t *testing.T) {
 		t.Errorf("holder id: got %q", got)
 	}
 }
+
+func TestShareGradientStopsForPage(t *testing.T) {
+	run := func(in string) string {
+		doc := parse(t, in)
+		refs := Analyze(doc)
+		refs.PageCSS = true
+		ShareGradientStops(doc, refs)
+		return string(dom.Serialize(doc))
+	}
+	cases := []struct{ name, in, want string }{
+		// No new id: the member whose attributes the other sets too holds
+		// the ramp.
+		{"member holds",
+			`<svg><linearGradient id="a" x2="1" gradientTransform="rotate(9)">` + stops + `</linearGradient><linearGradient id="b" x2="2">` + stops + `</linearGradient></svg>`,
+			`<svg xmlns:xlink="http://www.w3.org/1999/xlink"><linearGradient id="a" x2="1" gradientTransform="rotate(9)" xlink:href="#b"/><linearGradient id="b" x2="2">` + stops + `</linearGradient></svg>`},
+		// Each member sets something the other lacks: it would inherit it.
+		{"no member covered",
+			`<svg><linearGradient id="a" x2="1">` + stops + `</linearGradient><linearGradient id="b" y2="1">` + stops + `</linearGradient></svg>`,
+			`<svg><linearGradient id="a" x2="1">` + stops + `</linearGradient><linearGradient id="b" y2="1">` + stops + `</linearGradient></svg>`},
+	}
+	for _, c := range cases {
+		if got := run(c.in); got != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", c.name, got, c.want)
+		}
+	}
+}
+
+func TestShareGradientStopsForPageKeepsSelectorPaths(t *testing.T) {
+	cases := map[string]string{
+		// .brand stop{} would lose its match.
+		"class": `<svg><linearGradient id="a" class="brand" x2="1">` + stops + `</linearGradient><linearGradient id="b" class="brand" x2="2">` + stops + `</linearGradient></svg>`,
+		// #icon stop{} would lose the member's stops, moved outside #icon.
+		"parents": `<svg><g id="icon"><linearGradient id="a" x2="1">` + stops + `</linearGradient></g><g id="other"><linearGradient id="b" x2="2">` + stops + `</linearGradient></g></svg>`,
+	}
+	for name, in := range cases {
+		doc := parse(t, in)
+		refs := Analyze(doc)
+		refs.PageCSS = true
+		ShareGradientStops(doc, refs)
+		if got := string(dom.Serialize(doc)); got != in {
+			t.Errorf("%s: changed\n got %s", name, got)
+		}
+	}
+}
