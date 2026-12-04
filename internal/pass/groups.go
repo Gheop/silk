@@ -1,9 +1,12 @@
 package pass
 
 import (
+	"math"
+	"strconv"
 	"strings"
 
 	"github.com/Gheop/silk/internal/dom"
+	"github.com/Gheop/silk/internal/path"
 )
 
 // pushableAttrs are attributes that may move from a group onto a lone child
@@ -135,6 +138,9 @@ func collapseGroup(g *dom.Node, refs *Refs) bool {
 			if refs.Animates(child, func(p string) bool { return p == "transform" }) {
 				return false
 			}
+			if !librsvgTransformSafe(child) {
+				return false
+			}
 			if cv, cok := child.AttrValue("transform"); child.HasAttr("transform") {
 				if !cok {
 					return false
@@ -210,4 +216,86 @@ func relativeToInherited(name, value string) bool {
 		return v == "wider" || v == "narrower"
 	}
 	return false
+}
+
+// hugeCoordinate bounds the own-space coordinates of a path that may carry
+// its own transform: librsvg (cairo's 24.8 fixed point) drops such a path
+// from about 2^23, and keeps it under a transformed group.
+const hugeCoordinate = 1 << 22
+
+// librsvgTransformSafe reports whether child may take a transform of its own
+// without librsvg rendering it differently from the same transform on a
+// group. librsvg mis-bounds an <image> carrying a transform under an
+// objectBoundingBox mask, filter or clip-path, and erases a path whose
+// coordinates near cairo's fixed-point limit.
+func librsvgTransformSafe(child *dom.Node) bool {
+	switch localName(child.Name) {
+	case "image":
+		return false
+	case "path":
+		d, ok := child.AttrValue("d")
+		if !ok {
+			return false
+		}
+		cs, err := path.Parse([]byte(d))
+		if err != nil {
+			return false
+		}
+		return pathExtent(cs) < hugeCoordinate
+	}
+	// Other shapes become paths later in the pipeline. A rect reaches
+	// x + width, a circle cx + r: twice the largest number bounds them all.
+	largest := 0.0
+	for _, name := range [...]string{"x", "y", "width", "height", "cx", "cy", "r", "rx", "ry", "x1", "y1", "x2", "y2", "points"} {
+		v, ok := child.AttrValue(name)
+		if !ok {
+			continue
+		}
+		for _, f := range strings.FieldsFunc(v, func(r rune) bool { return r == ' ' || r == ',' || r == '\t' || r == '\n' || r == '\r' }) {
+			if x, err := strconv.ParseFloat(f, 64); err == nil {
+				largest = max(largest, math.Abs(x))
+			}
+		}
+	}
+	return 2*largest < hugeCoordinate
+}
+
+// pathExtent returns the largest absolute coordinate the renderer converts:
+// anchors and raw control points (cairo stores them before flattening), and
+// arc endpoints widened by their radii.
+func pathExtent(cs []path.Cmd) float64 {
+	var cx, cy, sx, sy, largest float64
+	see := func(x, y float64) {
+		largest = max(largest, math.Abs(x), math.Abs(y))
+	}
+	for _, c := range cs {
+		var ox, oy float64
+		if c.Op >= 'a' {
+			ox, oy = cx, cy
+		}
+		a := c.Args
+		switch c.Op | 0x20 {
+		case 'z':
+			cx, cy = sx, sy
+			continue
+		case 'h':
+			cx = ox + a[0]
+		case 'v':
+			cy = oy + a[0]
+		case 'a':
+			cx, cy = ox+a[5], oy+a[6]
+			r := 2 * max(math.Abs(a[0]), math.Abs(a[1]))
+			see(math.Abs(cx)+r, math.Abs(cy)+r)
+		default:
+			for i := 0; i+1 < len(a); i += 2 {
+				see(ox+a[i], oy+a[i+1])
+			}
+			cx, cy = ox+a[len(a)-2], oy+a[len(a)-1]
+			if c.Op|0x20 == 'm' {
+				sx, sy = cx, cy
+			}
+		}
+		see(cx, cy)
+	}
+	return largest
 }

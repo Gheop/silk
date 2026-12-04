@@ -33,6 +33,17 @@ func TestCollapseGroups(t *testing.T) {
 		// Transforms concatenate, parent first.
 		{`<svg><g transform="translate(1 2)"><path d="M0 0" transform="scale(3)"/></g></svg>`,
 			`<svg><path d="M0 0" transform="translate(1 2) scale(3)"/></svg>`},
+		// librsvg renders these differently with the transform on the
+		// element itself: an image (mis-bounded under a mask or filter),
+		// coordinates near cairo's fixed-point limit.
+		{`<svg><g transform="translate(1 2)"><image href="a.png" width="9" height="9"/></g></svg>`,
+			`<svg><g transform="translate(1 2)"><image href="a.png" width="9" height="9"/></g></svg>`},
+		{`<svg><g transform="scale(1e-5)"><path d="M0 0c0 0 6853618 0 9 9"/></g></svg>`,
+			`<svg><g transform="scale(1e-5)"><path d="M0 0c0 0 6853618 0 9 9"/></g></svg>`},
+		{`<svg><g transform="scale(1e-5)"><rect x="1" width="3000000" height="9"/></g></svg>`,
+			`<svg><g transform="scale(1e-5)"><rect x="1" width="3000000" height="9"/></g></svg>`},
+		{`<svg><g transform="scale(1e-5)"><path d="M0 0h4000000"/></g></svg>`,
+			`<svg><path d="M0 0h4000000" transform="scale(1e-5)"/></svg>`},
 		// clip-path, mask, filter, style: the group stays.
 		{`<svg><g clip-path="url(#c)"><path d="M0 0"/></g><clipPath id="c"/></svg>`,
 			`<svg><g clip-path="url(#c)"><path d="M0 0"/></g><clipPath id="c"/></svg>`},
