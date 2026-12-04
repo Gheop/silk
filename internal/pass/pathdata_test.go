@@ -319,3 +319,15 @@ func TestCollinearUnderUseWithoutMarkers(t *testing.T) {
 	}
 }
 
+func TestCollinearWithoutFixedPointFallsBack(t *testing.T) {
+	// Each round folds one more vertex of this gentle staircase: no fixed
+	// point within the cache's bound, so the folding is given up rather
+	// than the whole optimization.
+	const d = "M648.960938 573.34375L649.058594 573.324219L649.152344 573.304688L649.25 573.285156L649.34375 573.265625L649.441406 573.246094L649.535156 573.226562L649.632812 573.207031"
+	c := NewPathCache()
+	got, ok := c.optimize(d, pathMode{prec: 3, collinear: true})
+	plain, _ := c.optimize(d, pathMode{prec: 3})
+	if !ok || got != plain || len(got) >= len(d) {
+		t.Errorf("got %q, want the plain optimization %q", got, plain)
+	}
+}

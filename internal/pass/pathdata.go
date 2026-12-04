@@ -99,8 +99,20 @@ func (c *PathCache) optimize(d string, m pathMode) (string, bool) {
 		cur = string(out)
 		cs = emitted
 	}
-	// No fixed point within the bound: leaving the data untouched is the
-	// only stable answer.
+	// No fixed point within the bound. Folding collinear runs is what keeps
+	// moving on long staircases, each round folding the previous result
+	// again: without it the encoding settles.
+	if m.collinear {
+		plain := m
+		plain.collinear = false
+		c.optimize(d, plain)
+		c.mu.Lock()
+		v := c.m[pathCacheKey{d, plain}]
+		c.mu.Unlock()
+		c.store(key, v)
+		return v.out, v.ok
+	}
+	// Leaving the data untouched is then the only stable answer.
 	box, boxOK := controlBBox(cs)
 	c.store(key, pathCacheVal{d, true, box, boxOK})
 	return d, true
