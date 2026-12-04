@@ -43,15 +43,18 @@ jobs:
           go-version: ${{ matrix.go }}
       - name: Install resvg (fidelity harness renderer)
         run: sudo sh scripts/ci-install-resvg.sh
+      - name: Install librsvg (fidelity harness renderer)
+        run: sudo sh scripts/ci-install-librsvg.sh
       - name: Formatting
         run: test -z "$(gofmt -l .)"
       - name: Vet
         run: go vet ./...
       - name: Tests
-        # The runner image ships Google Chrome; the browser fidelity check
-        # must run there, not silently skip.
+        # The runner image ships Google Chrome and the step above installs
+        # librsvg; both fidelity checks must run there, not silently skip.
         env:
           SILK_REQUIRE_CHROME: 1
+          SILK_REQUIRE_LIBRSVG: 1
         run: go test ./...
 
   fuzz:

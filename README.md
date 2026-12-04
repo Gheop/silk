@@ -376,11 +376,14 @@ may carry smaller anti-aliasing shifts.
 A headless Chrome checks `testdata/semantic`, where browsers and resvg
 disagree (markers on basic shapes, `<g>` in `<clipPath>`, CSS
 `clip-path: inset()`, threshold properties, nested viewports). The browser
-is the reference there. Unit tests cover what no renderer shows:
-animations, scripts, sprite sheets.
+is the reference there. librsvg (`rsvg-convert`), which libvips,
+ImageMagick and GNOME render SVG with, checks the corpus and
+`testdata/semantic` too: it anchors text differently from resvg and
+Chrome. Unit tests cover what no renderer shows: animations, scripts,
+sprite sheets.
 
-Run the suite. resvg must be on `PATH`; Chrome or Chromium is used when
-present:
+Run the suite. resvg must be on `PATH`; Chrome or Chromium and
+`rsvg-convert` are used when present:
 
 ```
 go test ./...
@@ -400,6 +403,8 @@ SILK_CORPUS=/path/to/svgs go test ./...
 | `SILK_CHROME` | Path to the Chrome or Chromium binary. Default: looked up on `PATH`. |
 | `SILK_REQUIRE_CHROME` | When set, a missing browser fails the browser tests instead of skipping them. |
 | `SILK_CHROME_CORPUS` | When set, also renders the whole corpus in Chrome (slow, used by the nightly workflow). |
+| `SILK_RSVG` | Path to librsvg's `rsvg-convert`. Default: looked up on `PATH`. |
+| `SILK_REQUIRE_LIBRSVG` | When set, a missing `rsvg-convert` fails the librsvg checks instead of skipping them. |
 
 Fuzz the optimizer and the path grammar:
 
@@ -408,8 +413,8 @@ go test -fuzz=FuzzOptimize .
 go test -fuzz=FuzzParse ./internal/path/
 ```
 
-CI (GitHub Actions) runs `gofmt`, `go vet`, the suite with both renderers
-on Go 1.26 and stable, the race detector, a 20-second fuzz run and an
+CI (GitHub Actions) runs `gofmt`, `go vet`, the suite with the three
+renderers on Go 1.26 and stable, the race detector, a 20-second fuzz run and an
 allocation budget. A `v*` tag also runs the suite on GitLab and publishes
 the container images.
 

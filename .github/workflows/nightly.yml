@@ -24,8 +24,11 @@ jobs:
           go-version: stable
       - name: Install resvg (fidelity harness renderer)
         run: sudo sh scripts/ci-install-resvg.sh
-      - name: Corpus through resvg and Chrome
+      - name: Install librsvg (fidelity harness renderer)
+        run: sudo sh scripts/ci-install-librsvg.sh
+      - name: Corpus through resvg, librsvg and Chrome
         env:
           SILK_REQUIRE_CHROME: 1
+          SILK_REQUIRE_LIBRSVG: 1
           SILK_CHROME_CORPUS: 1
         run: go test -run 'TestCorpus|TestSemanticCorpus' -timeout 25m .
