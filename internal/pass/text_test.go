@@ -42,6 +42,17 @@ func TestDropRepeatedTextPositions(t *testing.T) {
 		{"other element first",
 			`<svg><text x="10"><textPath href="#p">A</textPath><tspan x="10">B</tspan></text></svg>`,
 			`<svg><text x="10"><textPath href="#p">A</textPath><tspan x="10">B</tspan></text></svg>`},
+		// Kept: librsvg lays the chunk out with the text's anchor once the
+		// tspan loses the position that starts it.
+		{"anchor on the tspan",
+			`<svg><text x="100" y="40"><tspan x="100" y="40" text-anchor="middle">A</tspan></text></svg>`,
+			`<svg><text x="100" y="40"><tspan x="100" y="40" text-anchor="middle">A</tspan></text></svg>`},
+		{"direction in the tspan's style",
+			`<svg><text x="100"><tspan x="100" style="direction:rtl">A</tspan></text></svg>`,
+			`<svg><text x="100"><tspan x="100" style="direction:rtl">A</tspan></text></svg>`},
+		{"writing-mode on the tspan",
+			`<svg><text x="100"><tspan x="100" writing-mode="tb">A</tspan></text></svg>`,
+			`<svg><text x="100"><tspan x="100" writing-mode="tb">A</tspan></text></svg>`},
 		// Kept: the values do not place the same character the same way.
 		{"list on the tspan",
 			`<svg><text x="10"><tspan x="10 20">AB</tspan></text></svg>`,

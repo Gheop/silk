@@ -27,7 +27,7 @@ func DropRepeatedTextPositions(doc *dom.Node, refs *Refs) {
 
 func dropRepeatedPositions(text *dom.Node, refs *Refs) {
 	first := leadingTspan(text, refs)
-	if first == nil {
+	if first == nil || setsChunkProps(first) {
 		return
 	}
 	for _, axis := range [...]string{"x", "y"} {
@@ -66,6 +66,33 @@ func dropRepeatedPositions(text *dom.Node, refs *Refs) {
 		}
 		first.RemoveAttr(axis)
 	}
+}
+
+// chunkProps decide how a text chunk is laid out. librsvg takes them from
+// the element whose x or y starts the chunk: a tspan that sets one of them
+// and loses its position would have the text's value applied instead.
+var chunkProps = [...]string{"text-anchor", "direction", "writing-mode", "unicode-bidi"}
+
+// setsChunkProps reports whether e sets a chunk property, as an attribute
+// or in its style; an unreadable style counts as setting one.
+func setsChunkProps(e *dom.Node) bool {
+	for _, p := range chunkProps {
+		if e.HasAttr(p) {
+			return true
+		}
+	}
+	if e.HasAttr("style") {
+		s, ok := e.AttrValue("style")
+		if !ok {
+			return true
+		}
+		for _, p := range chunkProps {
+			if strings.Contains(s, p) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // leadingTspan returns the tspan that holds the first character of text,
