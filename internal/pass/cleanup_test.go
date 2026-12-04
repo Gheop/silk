@@ -43,6 +43,9 @@ func TestCleanup(t *testing.T) {
 		// lose theirs.
 		{`<svg><text xml:space="preserve"> a  b </text><text xml:space="preserve">c d</text></svg>`,
 			`<svg><text xml:space="preserve"> a  b </text><text>c d</text></svg>`},
+		// librsvg strips edge Unicode spaces without preserve.
+		{"<svg><text xml:space=\"preserve\">\u00a0a</text><text xml:space=\"preserve\">b\u3000</text></svg>",
+			"<svg><text xml:space=\"preserve\">\u00a0a</text><text xml:space=\"preserve\">b\u3000</text></svg>"},
 		// Under preserve, whitespace inside unrecognized elements stays.
 		{`<svg xml:space="preserve"><text>t</text><unknown> <path d="M0 0"/> </unknown></svg>`,
 			`<svg xml:space="preserve"><text>t</text><unknown> <path d="M0 0"/> </unknown></svg>`},

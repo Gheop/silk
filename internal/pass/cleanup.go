@@ -3,6 +3,8 @@ package pass
 import (
 	"bytes"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Gheop/silk/internal/dom"
 )
@@ -137,8 +139,12 @@ func plainCharData(e *dom.Node) bool {
 				if len(raw) == 0 {
 					continue
 				}
+				first, _ := utf8.DecodeRune(raw)
+				last, _ := utf8.DecodeLastRune(raw)
+				// librsvg strips any Unicode space (no-break, em, ideographic)
+				// at the edges under default handling; browsers keep them.
 				if bytes.ContainsAny(raw, "\t\n\r&") ||
-					raw[0] == ' ' || raw[len(raw)-1] == ' ' ||
+					unicode.IsSpace(first) || unicode.IsSpace(last) ||
 					bytes.Contains(raw, []byte("  ")) {
 					plain = false
 				}

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60" width="200" height="60">
+  <!-- Leading no-break spaces: librsvg strips them unless xml:space is
+       preserve, so the attribute must stay. -->
+  <text x="10" y="40" font-family="DejaVu Sans" font-size="24" xml:space="preserve">    pad</text>
+</svg>
