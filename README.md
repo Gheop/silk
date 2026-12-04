@@ -13,7 +13,7 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk v0.17.2, one machine:
+diagrams and icons), silk v0.17.3, one machine:
 
 - **Size.** Output is 56.9 % of the input in total, 51.8 % per-file median.
   svgo 4.1.0 reaches 65.6 % and 57.0 %; the best of five other optimizers,
@@ -354,7 +354,7 @@ the resvg pixel gate, then how many of those Chrome rejects too:
 
 | Tool | Version | Total | Median | Not processed | Gate failures (Chrome too) | CLI time |
 |---|---|---:|---:|---:|---:|---:|
-| **silk** | 0.17.2 | **56.9 %** | **51.8 %** | 0 | 0 (0) | 3.2 s |
+| **silk** | 0.17.3 | **56.9 %** | **51.8 %** | 0 | 0 (0) | 3.2 s |
 | oxvg | 0.0.10 | 64.2 % | 55.0 % | 0 | 27 (10) | 4.9 s |
 | svgo | 4.1.0 | 65.6 % | 57.0 % | 1 | 8 (2) | 48.1 s |
 | svgm | 0.4.0 | 65.7 % | 56.5 % | 1 | 34 (14) | 8.6 s |
@@ -444,6 +444,32 @@ hosts millions of freely licensed SVGs; download a mixed sample and point
 MIT, see [LICENSE](LICENSE).
 
 ## Changelog
+
+### v0.17.3: Fixes found by running librsvg over the stress corpus (2026-12-04)
+
+- Fixed: a gradient or pattern that points to another through `href`
+  inherits its transform unless it sets one. An identity
+  `gradientTransform` there blocks the inheritance; silk dropped it, and
+  Chrome and librsvg then rotated the gradient. It now becomes
+  `scale(1)`. resvg does not inherit the transform, so its gate missed
+  this.
+- Fixed: an attribute that a stylesheet selector reads
+  (`[opacity^="0"]`) stays as written. Rewriting `0.2` as `.2` turned
+  the rule off in browsers.
+- Fixed: `xml:space="preserve"` stays on text that starts or ends with a
+  Unicode space such as a no-break space. librsvg strips those spaces
+  without it.
+- Fixed: a cubic control point on or next to its anchor stays at its
+  exact offset from the written anchor. A rounding residue of 0.001 in a
+  random direction became the stroke tangent in librsvg and broke miter
+  joins.
+- Changed: a group's transform no longer moves onto an `image`, nor onto
+  a shape with coordinates above 65,536. librsvg places such an image
+  wrongly under a mask, filter or clip path, and drops such a path once
+  zoomed. These guards add 12 KB over the 17,008-file stress corpus.
+- Testing: librsvg gets the soft-pixel budget of the Chrome check (3 %).
+  Cairo measures pixel coverage in steps of 1/15, so a thin stroke moved
+  by 0.004 px changes whole rows. The strong-pixel bound is unchanged.
 
 ### v0.17.2: Polygons kept under librsvg, librsvg in the fidelity gate (2026-12-04)
 
