@@ -53,11 +53,8 @@ func TestCorpusWithOptions(t *testing.T) {
 // librsvgWrongInput lists corpus files that librsvg renders wrongly while
 // silk's output renders right, as in resvg and Chrome: comparing the two
 // would blame silk for librsvg's mistake.
-var librsvgWrongInput = map[string]string{
-	// librsvg 2.63 squashes an SVG image drawn under a group that skews
-	// it; on the image itself, where silk moves the transform, it is right.
-	"tests_structure_image_external-svg-with-transform.svg": "skewed SVG image",
-}
+// Empty since CollapseGroups keeps transforms off images.
+var librsvgWrongInput = map[string]string{}
 
 func corpusGate(t *testing.T, opts Options) {
 	for _, f := range corpusSVGs(t) {
