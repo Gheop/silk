@@ -379,7 +379,9 @@ disagree (markers on basic shapes, `<g>` in `<clipPath>`, CSS
 is the reference there. librsvg (`rsvg-convert`), which libvips,
 ImageMagick and GNOME render SVG with, checks the corpus and
 `testdata/semantic` too: it anchors text differently from resvg and
-Chrome. Unit tests cover what no renderer shows: animations, scripts,
+Chrome. Chrome and librsvg may shift up to 3 % of pixels by less than
+64/255, since their anti-aliasing moves whole edges; the 0.02 % bound on
+strong differences stays. Unit tests cover what no renderer shows: animations, scripts,
 sprite sheets.
 
 Run the suite. resvg must be on `PATH`; Chrome or Chromium and

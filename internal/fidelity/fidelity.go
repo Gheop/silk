@@ -343,7 +343,10 @@ func CompareLibrsvg(t *testing.T, name string, original, optimized []byte) {
 		}
 		t.Skip("rsvg-convert not installed; skipping librsvg fidelity check")
 	}
-	compareWith(t, Librsvg, "librsvg", name, original, optimized, Result.Acceptable)
+	// Cairo measures pixel coverage in steps of 1/15: a sub-tolerance shift
+	// of a thin stroke moves whole rows by 17/255, like Skia's perimeter
+	// shifts. The browser soft budget applies; the strong gate is the same.
+	compareWith(t, Librsvg, "librsvg", name, original, optimized, Result.AcceptableBrowser)
 }
 
 func compareWith(t *testing.T, render Renderer, renderer, name string, original, optimized []byte, ok func(Result) bool) {
