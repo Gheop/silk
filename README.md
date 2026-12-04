@@ -13,7 +13,7 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk v0.17.1, one machine:
+diagrams and icons), silk v0.17.2, one machine:
 
 - **Size.** Output is 56.9 % of the input in total, 51.8 % per-file median.
   svgo 4.1.0 reaches 65.6 % and 57.0 %; the best of five other optimizers,
@@ -354,7 +354,7 @@ the resvg pixel gate, then how many of those Chrome rejects too:
 
 | Tool | Version | Total | Median | Not processed | Gate failures (Chrome too) | CLI time |
 |---|---|---:|---:|---:|---:|---:|
-| **silk** | 0.17.1 | **56.9 %** | **51.8 %** | 0 | 0 (0) | 3.2 s |
+| **silk** | 0.17.2 | **56.9 %** | **51.8 %** | 0 | 0 (0) | 3.2 s |
 | oxvg | 0.0.10 | 64.2 % | 55.0 % | 0 | 27 (10) | 4.9 s |
 | svgo | 4.1.0 | 65.6 % | 57.0 % | 1 | 8 (2) | 48.1 s |
 | svgm | 0.4.0 | 65.7 % | 56.5 % | 1 | 34 (14) | 8.6 s |
@@ -442,6 +442,20 @@ hosts millions of freely licensed SVGs; download a mixed sample and point
 MIT, see [LICENSE](LICENSE).
 
 ## Changelog
+
+### v0.17.2: Polygons kept under librsvg, librsvg in the fidelity gate (2026-12-04)
+
+- Fixed: librsvg drops a whole `polygon` or `polyline` when a coordinate
+  pair starts with a minus sign glued to the previous pair
+  (`10 10-10 10`), though the grammar allows it. `points` now always has
+  a space between pairs; within a pair the sign still glues. Of the 131
+  stress files this changes, 125 rendered wrongly under librsvg with
+  v0.17.1 and 1 does now, a file librsvg cannot render before
+  optimization either. Longer `points` turn more polygons into paths,
+  which then merge: stress corpus −128 KB.
+- Testing: librsvg (`rsvg-convert`) checks the corpus and
+  `testdata/semantic` next to resvg and Chrome, in CI too. Two semantic
+  files hold the cases it found: a `tspan` anchor and glued point pairs.
 
 ### v0.17.1: Text anchors kept under librsvg (2026-12-04)
 
