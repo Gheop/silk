@@ -13,7 +13,7 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk v0.16.0, one machine:
+diagrams and icons), silk v0.17.0, one machine:
 
 - **Size.** Output is 56.9 % of the input in total, 51.8 % per-file median.
   svgo 4.1.0 reaches 65.6 % and 57.0 %; the best of five other optimizers,
@@ -146,7 +146,7 @@ out, err := silk.Optimize(svgBytes, silk.Options{Precision: 3, Multipass: true})
 | `RemoveUnusedIDs` | `bool` | off | Also drops named ids (`icon-home`, `logo`) that nothing in the document references, like svgo. Turn it on only when no other file or page links into the SVG (`sprite.svg#icon-home`). |
 | `LooseRounding` | `bool` | off | Lets a coordinate drop its last decimal when the error stays under 0.9 unit of that decimal, like svgo's default rounding, instead of half a unit. About twice the geometric error for smaller path data. Arcs, tiny segments and closing points keep plain rounding. |
 | `RemoveEditorOnly` | `bool` | off | Deletes content that only an editor draws: Inkscape flowed text (`flowRoot`) and mesh gradients. Browsers, resvg and librsvg render none of it; a file reopened in Inkscape loses that text and those gradients. |
-| `KeepUnusedCSS` | `bool` | off | Keeps the style rules whose every selector needs a class or an id that no element carries, and the `color` and text properties that only the page's CSS could read. Turn it on when an HTML page that inlines the SVG may style it. |
+| `KeepUnusedCSS` | `bool` | off | Keeps the style rules whose every selector needs a class or an id that no element carries, and the `color` and text properties that only the page's CSS could read. Turn it on when an HTML page that inlines the SVG may style it. Gradients with identical stops still share them, through one of the gradients and without a new id; a page rule that selects stops through the id of a gradient that gives them up (`#grad stop`) no longer matches. |
 | `KeepRasterImages` | `bool` | off | Leaves PNG and JPEG images embedded as base64 data URIs as written. By default silk recompresses them without changing a decoded pixel, which costs time on image-heavy files. |
 
 `DefaultOptions()` returns
@@ -190,7 +190,8 @@ The library and the CLI read no environment variables.
   redundant groups and namespaces, and insignificant whitespace. Ids that
   an editor numbered and nothing references go too; named ids stay.
   Transform lists flatten. Gradients with the same stops share one list
-  through `href`. A run of siblings that repeat the same inherited
+  through `href`. The first `tspan` of a text drops an `x` or `y` that
+  repeats the text's own. A run of siblings that repeat the same inherited
   attributes (fill, stroke, font) moves into a group that sets them once.
   Adjacent paths with identical attributes merge
   when about a pixel separates them: their boxes, or else the convex hulls
@@ -352,7 +353,7 @@ the resvg pixel gate, then how many of those Chrome rejects too:
 
 | Tool | Version | Total | Median | Not processed | Gate failures (Chrome too) | CLI time |
 |---|---|---:|---:|---:|---:|---:|
-| **silk** | 0.16.0 | **56.9 %** | **51.8 %** | 0 | 0 (0) | 3.2 s |
+| **silk** | 0.17.0 | **56.9 %** | **51.8 %** | 0 | 0 (0) | 3.2 s |
 | oxvg | 0.0.10 | 64.2 % | 55.0 % | 0 | 27 (10) | 4.9 s |
 | svgo | 4.1.0 | 65.6 % | 57.0 % | 1 | 8 (2) | 48.1 s |
 | svgm | 0.4.0 | 65.7 % | 56.5 % | 1 | 34 (14) | 8.6 s |
@@ -435,6 +436,23 @@ hosts millions of freely licensed SVGs; download a mixed sample and point
 MIT, see [LICENSE](LICENSE).
 
 ## Changelog
+
+### v0.17.0: Gradient stops shared under page CSS, repeated text positions (2026-12-04)
+
+- With `KeepUnusedCSS`, gradients with identical stops now share them
+  too. No new id is written, so none can match an id of the page: one of
+  the gradients keeps the stops and the others point to it. Gradients
+  with a class, or under different parents, keep their own stops, so page
+  rules like `.brand stop` and `#icon stop` still match. A page rule that
+  selects stops through the id of a gradient that gives them up
+  (`#grad stop`) no longer matches. With patu.dev's options
+  (`KeepUnusedCSS`, every id kept): corpus 60.4 → 60.1 %, Prismatic-Lion
+  158.6 → 42.0 KB. Stress corpus: −2.1 MB over 212 files, none larger.
+- The first `tspan` of a text drops an `x` or `y` that repeats the text's
+  own. It stays when a character or a preserved space comes first, when
+  the value is a list or has a unit, and when it is animated. Panel-quiz
+  −590 bytes each. Stress corpus: −435 KB over 1,116 files, none larger.
+- In-process time is unchanged: 2.5 s for 90 files.
 
 ### v0.16.0: Shared gradient stops and group attributes, inert text properties, a comparison with five more optimizers (2026-12-04)
 
