@@ -13,10 +13,11 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk v0.15.0, one machine:
+diagrams and icons), silk v0.16.0, one machine:
 
-- **Size.** Output is 59.3 % of the input in total, 52.9 % per-file median.
-  svgo 4.1.0 reaches 65.6 % and 57.0 %.
+- **Size.** Output is 56.9 % of the input in total, 51.8 % per-file median.
+  svgo 4.1.0 reaches 65.6 % and 57.0 %; the best of five other optimizers,
+  oxvg, 64.2 % and 55.0 % (see [Benchmark](#benchmark)).
 - **Fidelity.** All 100 files pass the pixel gate described in
   [Development and tests](#development-and-tests). svgo 4.1.0 fails 9 of
   them at the same gate. Three are clear failures: one file it refuses to
@@ -25,7 +26,7 @@ diagrams and icons), silk v0.15.0, one machine:
   pixels. The other six exceed the gate's anti-aliasing budget.
 - **Speed in-process.** 90 files in 2.5 s through the Go API. svgo 4.1.0
   needs 24.3 s through its Node API, startup excluded: about 10× slower.
-- **Speed per process.** One CLI call per file: 3.3 s for all 100 files,
+- **Speed per process.** One CLI call per file: 3.2 s for all 100 files,
   against about 50 s for the svgo CLI, about 15× slower. Node startup alone
   costs more than silk's whole run on small files: about 2 ms against more
   than 200 ms.
@@ -34,7 +35,7 @@ diagrams and icons), silk v0.15.0, one machine:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
-  <img alt="Time per file, CLI including process startup, median of 15 runs. 2 KiB file: silk 2.3 ms, svgo 225 ms; 6 KiB file: silk 2.5 ms, svgo 238 ms; 192 KiB file: silk 16.8 ms, svgo 383 ms; 1.6 MiB file: silk 71.2 ms, svgo 580 ms; 5.3 MiB file: silk 244 ms, svgo 1,632 ms." src="docs/speed-light.svg" width="720">
+  <img alt="Time per file, CLI including process startup, median of 15 runs. 2 KiB file: silk 2.3 ms, svgo 225 ms; 6 KiB file: silk 3.0 ms, svgo 236 ms; 192 KiB file: silk 12.7 ms, svgo 383 ms; 1.6 MiB file: silk 71.2 ms, svgo 577 ms; 5.3 MiB file: silk 244 ms, svgo 1,632 ms." src="docs/speed-light.svg" width="720">
 </picture>
 
 ## Quick start
@@ -188,7 +189,10 @@ The library and the CLI read no environment variables.
   Illustrator, Sketch) go, with unreferenced definitions, empty containers,
   redundant groups and namespaces, and insignificant whitespace. Ids that
   an editor numbered and nothing references go too; named ids stay.
-  Transform lists flatten. Adjacent paths with identical attributes merge
+  Transform lists flatten. Gradients with the same stops share one list
+  through `href`. A run of siblings that repeat the same inherited
+  attributes (fill, stroke, font) moves into a group that sets them once.
+  Adjacent paths with identical attributes merge
   when about a pixel separates them: their boxes, or else the convex hulls
   of their subpaths. A stylesheet blocks this only when it could tell the
   paths apart.
@@ -197,7 +201,9 @@ The library and the CLI read no environment variables.
   shortest form, numeric attributes round, and `<style>` sheets lose their
   indentation. Inkscape's private `-inkscape-*` style properties go, so do
   text properties on shapes that hold no text and a `color` that no
-  `currentColor` reads. A style rule goes when every selector needs a class or an
+  `currentColor` reads. `line-height` and `text-align` go when no text
+  can break into lines (no `inline-size`, `shape-inside`, `white-space`
+  or `foreignObject`). A style rule goes when every selector needs a class or an
   id that no element carries. An HTML page that inlines the SVG could set
   those classes or ids, or read `color` and `font-size` through
   `currentColor` and `em`; `KeepUnusedCSS` (`-keep-unused-css`) keeps such
@@ -277,18 +283,18 @@ the smallest output is in bold). The "silk + options" column adds
 | OSSMS-Vaivre.svg | 5.3 MiB | 35.4 % | **34.9 %** | 50.6 % |
 | SFI.svg ¹ | 2.3 MiB | 56.1 % | 54.9 % | **52.9 %** |
 | Coloriage-TDF-Citadelle.svg | 514 KiB | 32.3 % | **31.8 %** | 47.3 % |
-| Ruler_illustration.svg | 52 KiB | **37.2 %** | **37.2 %** | 37.7 % |
+| Ruler_illustration.svg | 52 KiB | **36.0 %** | **36.0 %** | 37.7 % |
 | CrystalTreeofLife_SVG.svg | 593 KiB | 11.7 % | 11.5 % | **11.0 %** |
-| Jade_dragon.svg | 211 KiB | 39.9 % | 39.5 % | **33.6 %** |
+| Jade_dragon.svg | 211 KiB | 38.9 % | 38.6 % | **33.6 %** |
 | Feedback_Punkteabfrage.svg | 611 KiB | **26.3 %** | **26.3 %** | 27.1 % |
 | Lo-Fi_House_Vinyl_Cover.svg | 2.1 MiB | **32.8 %** | **32.8 %** | 34.2 % |
-| Le_Fritkot_BW.svg | 304 KiB | 55.1 % | 54.3 % | **53.6 %** |
+| Le_Fritkot_BW.svg | 304 KiB | 54.8 % | 53.9 % | **53.6 %** |
 | Fuehrung.svg | 333 KiB | **52.5 %** | **52.5 %** | fails to parse |
 | Pedro_&_Inês_Folktale_Infographic.svg | 2.6 MiB | **68.4 %** | **68.4 %** | 97.2 % |
-| NWU_Type_III_AOR_2_Swatch.svg | 2.0 MiB | **82.0 %** | **82.0 %** | 83.1 % |
-| **Whole corpus (100 files)** | 42.3 MiB | 59.3 % | **59.0 %** | 65.6 % |
-| **Per-file median** | | 52.9 % | **52.5 %** | 57.0 % |
-| **Files smaller than svgo's output** | | 50 | 51 | |
+| NWU_Type_III_AOR_2_Swatch.svg | 2.0 MiB | **81.7 %** | **81.7 %** | 83.1 % |
+| **Whole corpus (100 files)** | 42.3 MiB | 56.9 % | **56.6 %** | 65.6 % |
+| **Per-file median** | | **51.8 %** | 51.9 % | 57.0 % |
+| **Files smaller than svgo's output** | | 55 | 57 | |
 | **Pixel-gate failures** | | 0 | 0 | 9 |
 
 ¹ svgo's output for `SFI.svg` exceeds the anti-aliasing budget of the pixel
@@ -299,7 +305,7 @@ files newly fail the resvg gate and one passes again; all six come from
 loose rounding.
 
 silk has the lower per-file median, but svgo still writes the smaller
-file for 50 of the 100. Looser rounding closes only about a tenth of the
+file for 45 of the 100. Looser rounding closes only about a tenth of the
 path-data gap. The rest comes from choices silk makes on purpose:
 
 - Tiny segments of stroked paths keep 4 or 5 decimals (one less under a
@@ -316,9 +322,46 @@ path-data gap. The rest comes from choices silk makes on purpose:
 - silk keeps ids that svgo renames or deletes (this breaks
   `sprite.svg#icon` and other external references), and keeps content it
   does not recognize.
+- Runs of tiny, almost collinear line segments fold only when every
+  dropped point stays within half the rounding tolerance (0.00025 units
+  at the default precision). oxvg simplifies such lines further: on
+  ALP_and_ONP_2PP_Graph.svg it keeps 539 of 3,351 points of the main
+  curve, moves the line by up to 0.0064 units (under 1/100 pixel at the
+  file's size) and writes 44 % of the input against silk's 99.1 %.
 - silk does not merge paths that overlap or come within about a pixel:
   overlaps double-paint under opacity, and close edges would blend into
   one antialiased edge instead of two.
+
+### Other optimizers
+
+`scripts/compare.sh` runs silk and every other optimizer it finds on
+`PATH`, each with its default settings and one process per file. It
+prints the total and median output size, the time and the files each tool
+failed on:
+
+```
+scripts/compare.sh CORPUS_DIR
+```
+
+Each command comes from its variable when set (`SVGO`, `SVGO_LL`, `OXVG`,
+`SVGM`, `SCOUR`, `SVGCLEANER`). A file a tool fails on counts at its input
+size.
+
+Results on the same 100 files. The gate column counts outputs that fail
+the resvg pixel gate, then how many of those Chrome rejects too:
+
+| Tool | Version | Total | Median | Not processed | Gate failures (Chrome too) | CLI time |
+|---|---|---:|---:|---:|---:|---:|
+| **silk** | 0.16.0 | **56.9 %** | **51.8 %** | 0 | 0 (0) | 3.2 s |
+| oxvg | 0.0.10 | 64.2 % | 55.0 % | 0 | 27 (10) | 4.9 s |
+| svgo | 4.1.0 | 65.6 % | 57.0 % | 1 | 8 (2) | 48.1 s |
+| svgm | 0.4.0 | 65.7 % | 56.5 % | 1 | 34 (14) | 8.6 s |
+| svgo-ll ¹ | 6.3.0 | 72.6 % | 69.5 % | 0 | 14 (1) | 37.0 s |
+| svgcleaner | 0.9.5 | 75.5 % | 70.5 % | 6 | 0 (0) | **1.8 s** |
+| scour | 0.38.2 | 78.8 % | 74.4 % | 0 | 23 (5) | 23.3 s |
+
+¹ svgo-ll moves attributes into CSS classes, which resvg does not read:
+13 of its 14 gate failures render correctly in Chrome.
 
 ## Development and tests
 
@@ -392,6 +435,38 @@ hosts millions of freely licensed SVGs; download a mixed sample and point
 MIT, see [LICENSE](LICENSE).
 
 ## Changelog
+
+### v0.16.0: Shared gradient stops and group attributes, inert text properties, a comparison with five more optimizers (2026-12-04)
+
+- Gradients with identical stop lists keep one list: the others point to
+  it through `href`. Prismatic-Lion 158 → 42 KB, Autumn-Maple-Leaf
+  2.76 → 2.28 MB. Stress corpus: −3.1 MB over 339 files, none larger.
+- A run of siblings that repeat the same inherited attributes (fill,
+  stroke, stroke-width, font) moves into a new group that sets them once.
+  Plotting tools write them on each of thousands of shapes: E8out96g16
+  4.61 → 4.25 MB, Mikimia-summer 227 → 187 KB. Stress corpus: −17.4 MB
+  over 6,384 files. Lengths in font units and percentages stay on their
+  element, and the pass stands down under animations, scripts,
+  stylesheets and `KeepUnusedCSS`.
+- Text properties at their initial value go (`font-style="normal"`,
+  `font-weight="400"`, `letter-spacing="0px"`...), and so do
+  `line-height` and `text-align` when no text can break into lines.
+  `KeepUnusedCSS` keeps them: they can reset what a page sets.
+  Panel-quiz 12.0 → 7.8 KB. Stress corpus: −3.0 MB over 1,416 files.
+- Unreferenced definitions that only reference each other now go in one
+  round: 2019_European_election −337 KB.
+- Fixed: paths that inherit a gradient or a pattern from a group could
+  merge, which stretches a bounding-box-relative paint server over both.
+  No file of the corpora showed it before the new grouping.
+- `scripts/compare.sh` compares silk with svgo, svgo-ll, oxvg, svgm, scour
+  and svgcleaner; see [Other optimizers](#other-optimizers).
+- 100-file corpus: 59.3 % → 56.9 % of input in total, per-file median
+  52.9 % → 51.8 %; with both options 56.6 % and 51.9 %. silk writes the
+  smaller file for 55 of the 100 (57 with options). Every file passes the
+  resvg gate; in Chrome, OSSMS-Vaivre still exceeds the anti-aliasing
+  budget, as in earlier releases.
+- Cost: in-process time on 90 files 2.44 → 2.50 s; CLI time unchanged
+  (3.2 s).
 
 ### v0.15.0: Lossless image recompression, fewer decimals under shrinking transforms (2026-12-03)
 
