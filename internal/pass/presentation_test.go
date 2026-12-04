@@ -164,8 +164,12 @@ func TestRoundNumericAttrs(t *testing.T) {
 			`<rect x="10.123" y=".5" width="100" height="20"/>`},
 		{`<circle cx="1.23456789" cy="-0.5" r="3.1400001"/>`,
 			`<circle cx="1.235" cy="-.5" r="3.14"/>`},
+		// A sign glues within a pair only: librsvg drops the shape when
+		// a pair starts glued to the previous one.
 		{`<polygon points="10.0001,20.0002 30.5,40.25 -1.5,-2.5"/>`,
-			`<polygon points="10 20 30.5 40.25-1.5-2.5"/>`},
+			`<polygon points="10 20 30.5 40.25 -1.5-2.5"/>`},
+		{`<polyline points="-10,-10 10,-10 10,10 -10,10 5"/>`,
+			`<polyline points="-10-10 10-10 10 10 -10 10 5"/>`},
 		{`<line x1="0.5" y1="1.50" x2="10px" y2="7"/>`,
 			`<line x1=".5" y1="1.5" x2="10" y2="7"/>`},
 		// Percent and unknown units stay untouched.

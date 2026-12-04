@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-20 -20 60 60" width="60" height="60">
+  <!-- librsvg drops a polygon or polyline whole when a coordinate pair
+       starts with a sign glued to the previous pair ("10 10-10 10"),
+       though the grammar allows it; resvg and Chrome draw it. -->
+  <polygon points="-10 -10 10 -10 10 10 -10 10"/>
+  <polyline points="-15 25 0 15 15 25 30 15" fill="none" stroke="#c00" stroke-width="2"/>
+</svg>

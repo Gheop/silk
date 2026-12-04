@@ -233,9 +233,45 @@ func roundAttr(n *dom.Node, name string, prec int) {
 	if !ok {
 		return
 	}
-	if s, ok := minifyNumbers(v, prec); ok && len(s) < len(v) {
+	minify := minifyNumbers
+	if name == "points" {
+		minify = minifyPoints
+	}
+	if s, ok := minify(v, prec); ok && len(s) < len(v) {
 		n.SetAttr(name, s)
 	}
+}
+
+// minifyPoints is minifyNumbers for a points list, with a space between
+// coordinate pairs. librsvg drops the whole shape when a pair starts with
+// a sign or a dot glued to the previous pair ("10 10-10 10"); within a pair
+// it reads the compact form.
+func minifyPoints(v string, prec int) (string, bool) {
+	s, ok := minifyNumbers(v, prec)
+	if !ok {
+		return "", false
+	}
+	var vals []float64
+	for _, f := range strings.FieldsFunc(v, func(r rune) bool {
+		return r == ' ' || r == ',' || r == '\t' || r == '\n' || r == '\r'
+	}) {
+		x, err := strconv.ParseFloat(f, 64)
+		if err != nil {
+			return "", false
+		}
+		vals = append(vals, x)
+	}
+	if len(vals) <= 2 {
+		return s, true
+	}
+	var out []byte
+	for i := 0; i < len(vals); i += 2 {
+		if i > 0 {
+			out = append(out, ' ')
+		}
+		out = path.AppendNumberList(out, vals[i:min(i+2, len(vals))], prec)
+	}
+	return string(out), true
 }
 
 // minifyNumbers re-emits a comma/space separated number list (or a single
