@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60" width="200" height="60">
+  <!-- librsvg lays a text chunk out with the text-anchor of the element that
+       holds its position: the tspan must keep x and y, or the line is no
+       longer centered there. resvg and Chrome take the tspan's anchor. -->
+  <rect width="200" height="60" fill="#fff"/>
+  <text x="100" y="40" font-size="20" font-family="DejaVu Sans"><tspan x="100" y="40" text-anchor="middle">Centered</tspan></text>
+</svg>

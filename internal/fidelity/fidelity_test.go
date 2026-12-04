@@ -66,3 +66,23 @@ func TestChromeAgreesOnBasics(t *testing.T) {
 		t.Errorf("different renders accepted in chrome: %s", diff)
 	}
 }
+
+func TestLibrsvgAgreesOnBasics(t *testing.T) {
+	if LibrsvgPath() == "" {
+		t.Skip("rsvg-convert not installed")
+	}
+	same, err := RenderDiffWith(Librsvg, t.TempDir(), []byte(redRect), []byte(redRectPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !same.Acceptable() {
+		t.Errorf("equivalent renders differ in librsvg: %s", same)
+	}
+	diff, err := RenderDiffWith(Librsvg, t.TempDir(), []byte(redRect), []byte(blueRect))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff.Acceptable() {
+		t.Errorf("different renders accepted in librsvg: %s", diff)
+	}
+}

@@ -50,6 +50,15 @@ func TestCorpusWithOptions(t *testing.T) {
 	corpusGate(t, Options{Precision: 3, RemoveGeneratedIDs: true, LooseRounding: true, RemoveEditorOnly: true})
 }
 
+// librsvgWrongInput lists corpus files that librsvg renders wrongly while
+// silk's output renders right, as in resvg and Chrome: comparing the two
+// would blame silk for librsvg's mistake.
+var librsvgWrongInput = map[string]string{
+	// librsvg 2.63 squashes an SVG image drawn under a group that skews
+	// it; on the image itself, where silk moves the transform, it is right.
+	"tests_structure_image_external-svg-with-transform.svg": "skewed SVG image",
+}
+
 func corpusGate(t *testing.T, opts Options) {
 	for _, f := range corpusSVGs(t) {
 		f := f
@@ -84,6 +93,12 @@ func corpusGate(t *testing.T, opts Options) {
 					i, out[lo:min(len(out), i+30)], twice[lo:min(len(twice), i+30)])
 			}
 			fidelity.Compare(t, filepath.Base(f), in, out)
+			// Called only when it can run: its skip would end this test
+			// before the browser pass below.
+			_, wrong := librsvgWrongInput[filepath.Base(f)]
+			if !wrong && (fidelity.LibrsvgPath() != "" || os.Getenv("SILK_REQUIRE_LIBRSVG") != "") {
+				fidelity.CompareLibrsvg(t, filepath.Base(f), in, out)
+			}
 			// The browser pass over the whole corpus takes minutes: opt-in,
 			// run nightly rather than on every push.
 			if os.Getenv("SILK_CHROME_CORPUS") != "" {
@@ -408,8 +423,9 @@ func TestAllocationBudget(t *testing.T) {
 
 // The semantic gate: documents built around behaviours where a browser and
 // resvg disagree, or that resvg does not exercise (markers on basic shapes,
-// invalid clipPath content, CSS clip-path syntax, threshold properties).
-// Each is checked with both renderers; the browser is the reference.
+// invalid clipPath content, CSS clip-path syntax, threshold properties,
+// text chunks librsvg anchors differently). Each is checked with the three
+// renderers.
 func TestSemanticCorpus(t *testing.T) {
 	files, _ := filepath.Glob("testdata/semantic/*.svg")
 	if len(files) == 0 {
@@ -435,6 +451,7 @@ func TestSemanticCorpus(t *testing.T) {
 			}
 			t.Run("resvg", func(t *testing.T) { fidelity.Compare(t, filepath.Base(f), in, out) })
 			t.Run("chrome", func(t *testing.T) { fidelity.CompareChrome(t, filepath.Base(f), in, out) })
+			t.Run("librsvg", func(t *testing.T) { fidelity.CompareLibrsvg(t, filepath.Base(f), in, out) })
 		})
 	}
 }

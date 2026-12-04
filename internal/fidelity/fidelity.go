@@ -2,8 +2,10 @@
 // optimized documents are rasterized and compared pixel by pixel. resvg is
 // the primary renderer; a headless Chrome is the second opinion, because a
 // browser differs from resvg exactly where SVG semantics get subtle (markers
-// on basic shapes, invalid clipPath content, CSS clip-path syntax). Both are
-// test-only dependencies; tests skip cleanly when absent.
+// on basic shapes, invalid clipPath content, CSS clip-path syntax). librsvg
+// is the third: libvips, ImageMagick and GNOME render SVG with it, and it
+// lays text out differently from both. All are test-only dependencies;
+// tests skip cleanly when absent.
 package fidelity
 
 import (
@@ -146,6 +148,37 @@ func Chrome(dir, name string, svg []byte) (*image.NRGBA, error) {
 }
 
 var chromeSlots = make(chan struct{}, 2)
+
+// LibrsvgPath returns librsvg's rsvg-convert binary, or "" when none is
+// available. SILK_RSVG overrides the lookup.
+func LibrsvgPath() string {
+	if p := os.Getenv("SILK_RSVG"); p != "" {
+		return p
+	}
+	p, err := exec.LookPath("rsvg-convert")
+	if err != nil {
+		return ""
+	}
+	return p
+}
+
+// Librsvg renders with librsvg's rsvg-convert at the same width as resvg.
+func Librsvg(dir, name string, svg []byte) (*image.NRGBA, error) {
+	rsvg := LibrsvgPath()
+	if rsvg == "" {
+		return nil, fmt.Errorf("librsvg: rsvg-convert not installed")
+	}
+	in := filepath.Join(dir, name+".svg")
+	out := filepath.Join(dir, name+"-rsvg.png")
+	if err := os.WriteFile(in, svg, 0o600); err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(rsvg, "--width", fmt.Sprint(renderWidth), "--keep-aspect-ratio", "--output", out, in)
+	if msg, err := cmd.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("librsvg: %v: %s", err, msg)
+	}
+	return readPNG(out)
+}
 
 // RenderDiff rasterizes both documents with resvg and measures their pixel
 // difference.
@@ -298,6 +331,19 @@ func CompareChrome(t *testing.T, name string, original, optimized []byte) {
 		t.Skip("chrome not installed; skipping browser fidelity check")
 	}
 	compareWith(t, Chrome, "chrome", name, original, optimized, Result.AcceptableBrowser)
+}
+
+// CompareLibrsvg is Compare through librsvg. It skips when rsvg-convert is
+// not installed, unless SILK_REQUIRE_LIBRSVG is set.
+func CompareLibrsvg(t *testing.T, name string, original, optimized []byte) {
+	t.Helper()
+	if LibrsvgPath() == "" {
+		if os.Getenv("SILK_REQUIRE_LIBRSVG") != "" {
+			t.Fatal("rsvg-convert not installed and SILK_REQUIRE_LIBRSVG is set")
+		}
+		t.Skip("rsvg-convert not installed; skipping librsvg fidelity check")
+	}
+	compareWith(t, Librsvg, "librsvg", name, original, optimized, Result.Acceptable)
 }
 
 func compareWith(t *testing.T, render Renderer, renderer, name string, original, optimized []byte, ok func(Result) bool) {
