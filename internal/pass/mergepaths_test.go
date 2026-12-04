@@ -293,3 +293,12 @@ func TestMergePathsReadsAncestorStyle(t *testing.T) {
 		t.Errorf("paths under a stroke style merged: %s", got)
 	}
 }
+
+func TestMergePathsKeepsInheritedPaintServers(t *testing.T) {
+	// A pattern or gradient set on the group still resolves against each
+	// path's own bounding box: merging would stretch it over both.
+	in := `<svg><g fill="url(#p)"><path d="M0 0h10v10H0z"/><path d="M50 0h10v10H50z"/></g><pattern id="p" width=".5" height=".5"><path d="M0 0h1v1H0z"/></pattern></svg>`
+	if got := runMerge(t, in); got != in {
+		t.Errorf("paths under an inherited paint server merged:\n got: %q\nwant: %q", got, in)
+	}
+}

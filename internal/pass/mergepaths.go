@@ -54,6 +54,11 @@ func (m *merger) mergeChildren(parent *dom.Node) {
 	if parent.Kind == dom.KindElement && localName(parent.Name) == "switch" {
 		return
 	}
+	// A paint server inherited from an ancestor resolves against each
+	// child's own bounding box, exactly like one the child sets itself.
+	if inheritsPaintServer(parent) {
+		return
+	}
 	i := 0
 	for i < len(parent.Children)-1 {
 		a := parent.Children[i]
@@ -374,6 +379,21 @@ func blockedAttr(name, value string) bool {
 	// Bounding-box-relative units make gradients, patterns, clips and masks
 	// resolve differently against the merged geometry.
 	return strings.Contains(value, "url(")
+}
+
+// inheritsPaintServer reports whether n or an ancestor sets fill or stroke
+// to a url() (gradient or pattern), in an attribute or an inline style.
+func inheritsPaintServer(n *dom.Node) bool {
+	for e := n; e != nil && e.Kind == dom.KindElement; e = e.Parent {
+		for _, name := range [...]string{"fill", "stroke", "style"} {
+			if v, ok := e.AttrValue(name); ok && strings.Contains(v, "url(") {
+				return true
+			} else if !ok && e.HasAttr(name) {
+				return true // opaque value: assume the worst
+			}
+		}
+	}
+	return false
 }
 
 func sameAttrsExceptD(a, b *dom.Node) bool {
