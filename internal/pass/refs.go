@@ -32,6 +32,10 @@ type Refs struct {
 	// under different inherited properties.
 	HasUse bool
 
+	// markers is set when a <marker> element exists or an element sets a
+	// marker property (attribute or style, or an unreadable style).
+	markers bool
+
 	// idSelectors is set when a stylesheet may match elements by id other
 	// than through a #id token: attribute selectors on id, :target (the URL
 	// fragment picks the element), or an external stylesheet.
@@ -79,6 +83,13 @@ var animationElements = map[string]bool{
 // merge or restructure elements must stand down.
 func (r *Refs) Dynamic() bool {
 	return r.HasStylesheet || r.HasScript
+}
+
+// MarkerFree reports that no marker can paint anywhere: no <marker>
+// element, no marker property, and nothing that could add one (a
+// stylesheet, page CSS or an animation).
+func (r *Refs) MarkerFree() bool {
+	return !r.markers && !r.HasStylesheet && !r.PageCSS && !r.HasAnimation
 }
 
 // UsedID reports whether the id may be referenced from anywhere.
@@ -139,6 +150,8 @@ func Analyze(doc *dom.Node) *Refs {
 			}
 		case "use":
 			r.HasUse = true
+		case "marker":
+			r.markers = true
 		case "script":
 			r.HasScript = true
 		}
@@ -159,6 +172,13 @@ func Analyze(doc *dom.Node) *Refs {
 			a := &n.Attrs[i]
 			if strings.HasPrefix(a.Name, "on") {
 				r.HasScript = true
+			}
+			if strings.HasPrefix(a.Name, "marker") {
+				r.markers = true
+			} else if a.Name == "style" {
+				if v, ok := a.Value(); !ok || strings.Contains(v, "marker") {
+					r.markers = true
+				}
 			}
 			if animation {
 				// An animated href or paint takes each of its values in

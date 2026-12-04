@@ -296,3 +296,26 @@ func TestNoopSafeElementReadsStyle(t *testing.T) {
 		}
 	}
 }
+
+func TestCollinearUnderUseWithoutMarkers(t *testing.T) {
+	// The middle vertex lies on the line: folding it needs collinear mode.
+	const d = `M0 0L5 5L10 10`
+	cases := []struct {
+		name, extra string
+		folds       bool
+	}{
+		{"no use", ``, true},
+		{"use, no marker", `<use href="#p" x="20"/>`, true},
+		{"use and a marker", `<use href="#p" x="20"/><marker id="m"/>`, false},
+		{"use and a marker property", `<use href="#p" x="20" marker-mid="url(#x)"/>`, false},
+	}
+	for _, c := range cases {
+		doc := parse(t, `<svg><path id="p" stroke="#000" d="`+d+`"/>`+c.extra+`</svg>`)
+		OptimizePaths(doc, Analyze(doc), 3, NewPathCache())
+		got := string(dom.Serialize(doc))
+		if folds := strings.Contains(got, `d="M0 0l10 10"`) || strings.Contains(got, `d="M0 0 10 10"`); folds != c.folds {
+			t.Errorf("%s: folded=%v, want %v: %s", c.name, folds, c.folds, got)
+		}
+	}
+}
+

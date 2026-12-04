@@ -230,7 +230,10 @@ func pathOptions(refs *Refs, n *dom.Node, prec int, docSafe bool) pathMode {
 	mode := pathMode{prec: prec, round: docSafe && roundStrokeElement(n), thin: docSafe && thinStrokeElement(n, prec)}
 	if !underFilter(n) {
 		mode.noops = docSafe && noopSafeElement(n)
-		mode.collinear = docSafe // markers were ruled out above
+		// Markers on this path were ruled out above. A <use> blocks docSafe
+		// because it can re-render a path under inherited markers; with no
+		// marker anywhere, folding collinear runs stays safe.
+		mode.collinear = docSafe || refs.MarkerFree()
 	}
 	return mode
 }
