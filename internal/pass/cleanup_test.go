@@ -119,6 +119,10 @@ func TestRemoveUnreferencedDefs(t *testing.T) {
 		// Chains: A references B, A itself referenced.
 		{`<svg><defs><linearGradient id="a" href="#b"/><linearGradient id="b"/></defs><rect fill="url(#a)"/></svg>`,
 			`<svg><defs><linearGradient id="a" href="#b"/><linearGradient id="b"/></defs><rect fill="url(#a)"/></svg>`},
+		// An unreferenced chain goes whole in one call: each link was
+		// referenced only by the one before it.
+		{`<svg><defs><pattern id="p1" href="#p2"/><pattern id="p2" href="#p3"/><pattern id="p3" href="#p4"/><pattern id="p4"><rect/></pattern></defs><rect/></svg>`,
+			`<svg><rect/></svg>`},
 		// A stylesheet #id reference protects; style and font never leave.
 		{`<svg><style>#s{stroke:red}</style><defs><path id="s" d="M0 0"/><font id="f"/></defs></svg>`,
 			`<svg><style>#s{stroke:red}</style><defs><path id="s" d="M0 0"/><font id="f"/></defs></svg>`},

@@ -183,6 +183,22 @@ func removeUnreferencedDefs(doc *dom.Node, refs *Refs) {
 	if refs.Dynamic() {
 		return
 	}
+	// A removed definition may have been the only referrer of another one
+	// (patterns or gradients chained through href). Sweeping once per round
+	// removed one link per round, and a chain longer than the round bound
+	// never reached a fixed point, so the whole document came back
+	// unoptimized. Re-analyze and sweep again while sweeps remove something;
+	// each sweep walks the document, so the count stays bounded.
+	for range 16 {
+		if !sweepUnreferencedDefs(doc, refs) {
+			return
+		}
+		refs = Analyze(doc)
+	}
+}
+
+func sweepUnreferencedDefs(doc *dom.Node, refs *Refs) bool {
+	removed := false
 	doc.Walk(func(n *dom.Node) bool {
 		if n.Kind != dom.KindElement || localName(n.Name) != "defs" {
 			return true
@@ -192,6 +208,7 @@ func removeUnreferencedDefs(doc *dom.Node, refs *Refs) {
 			if c.Kind == dom.KindElement && disposableDefs[localName(c.Name)] &&
 				!subtreeReferenced(c, refs) {
 				c.Parent = nil
+				removed = true
 				continue
 			}
 			kept = append(kept, c)
@@ -199,6 +216,7 @@ func removeUnreferencedDefs(doc *dom.Node, refs *Refs) {
 		n.Children = kept
 		return true
 	})
+	return removed
 }
 
 // collectEditorPrefixes maps namespace prefixes bound to editor URIs.
