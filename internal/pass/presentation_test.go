@@ -80,6 +80,11 @@ func TestDropDefaults(t *testing.T) {
 			`<g fill-opacity=".5"><path fill-opacity="1" d="M0 0"/></g>`},
 		{`<g stroke="red"><path stroke="none" d="M0 0"/></g>`,
 			`<g stroke="red"><path stroke="none" d="M0 0"/></g>`},
+		// Text defaults, unless the font shorthand on an ancestor sets them.
+		{`<text font-style="normal" font-weight="400" letter-spacing="0px">a</text>`,
+			`<text>a</text>`},
+		{`<g style="font:bold 9px serif"><text font-weight="normal">a</text></g>`,
+			`<g style="font:bold 9px serif"><text font-weight="normal">a</text></g>`},
 		// Inside style declarations too.
 		{`<path style="fill-opacity:1;stroke-miterlimit:4;fill:#123456" d="M0 0"/>`,
 			`<path d="M0 0" fill="#123456"/>`},
@@ -395,5 +400,26 @@ func TestStyleQuotesBecomeSingle(t *testing.T) {
 	in := `<svg><style>text{fill:red}</style><text style='font-family: "Arial";isolation:isolate'>a</text></svg>`
 	if got := runPresentation(t, in, 3); !strings.Contains(got, `style="font-family:'Arial';isolation:isolate"`) {
 		t.Errorf("got %s", got)
+	}
+}
+
+func TestDropInertLineLayout(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{`<svg><text style="line-height:125%;text-align:center" x="1">a</text></svg>`,
+			`<svg><text x="1">a</text></svg>`},
+		// Lines that wrap read them.
+		{`<svg><text style="line-height:125%;inline-size:50" x="1">a</text></svg>`,
+			`<svg><text style="line-height:125%;inline-size:50" x="1">a</text></svg>`},
+		{`<svg><g style="line-height:2"><foreignObject/></g></svg>`,
+			`<svg><g style="line-height:2"><foreignObject/></g></svg>`},
+		{`<svg><text style="line-height:2;white-space:pre">a
+b</text></svg>`,
+			`<svg><text style="line-height:2;white-space:pre">a
+b</text></svg>`},
+	}
+	for _, tc := range cases {
+		if got := runPresentation(t, tc.in, 3); got != tc.want {
+			t.Errorf("line layout(%q)\n got: %q\nwant: %q", tc.in, got, tc.want)
+		}
 	}
 }

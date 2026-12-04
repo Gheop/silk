@@ -168,6 +168,22 @@ func TestKeepUnusedCSSKeepsPagePaint(t *testing.T) {
 	}
 }
 
+func TestKeepUnusedCSSKeepsTextResets(t *testing.T) {
+	// A page that inlines the SVG in a bold heading makes its text bold:
+	// font-weight="normal" resets that, and line-height can reach it too.
+	in := []byte(`<svg xmlns="http://www.w3.org/2000/svg"><text x="1" y="9" font-weight="normal" style="line-height:2">a</text></svg>`)
+	opts := DefaultOptions()
+	out, err := Optimize(in, opts)
+	if err != nil || bytes.Contains(out, []byte("font-weight")) || bytes.Contains(out, []byte("line-height")) {
+		t.Fatalf("standalone: inert text properties kept: %s (%v)", out, err)
+	}
+	opts.KeepUnusedCSS = true
+	out, err = Optimize(in, opts)
+	if err != nil || !bytes.Contains(out, []byte(`font-weight="normal"`)) || !bytes.Contains(out, []byte("line-height")) {
+		t.Fatalf("KeepUnusedCSS dropped a text reset: %s (%v)", out, err)
+	}
+}
+
 func TestKeepRasterImages(t *testing.T) {
 	// An uncompressed PNG: the recompressor shrinks it.
 	img := image.NewNRGBA(image.Rect(0, 0, 40, 40))

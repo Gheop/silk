@@ -59,8 +59,13 @@ var defaultValues = map[string][]string{
 	"clip-rule":         {"nonzero"},
 	"visibility":        {"visible"},
 	"display":           {"inline"},
-	"letter-spacing":    {"normal"},
-	"word-spacing":      {"normal"},
+	// SVG text is never justified, so normal spacing is exactly 0.
+	"letter-spacing": {"normal", "0", "0px"},
+	"word-spacing":   {"normal", "0", "0px"},
+	"font-style":     {"normal"},
+	"font-weight":    {"normal", "400"},
+	"font-variant":   {"normal"},
+	"font-stretch":   {"normal", "100%"},
 }
 
 // inheritedProps inherit in SVG; their defaults are only removable when no
@@ -73,6 +78,8 @@ var inheritedProps = map[string]bool{
 	"stroke-dasharray": true, "stroke-dashoffset": true, "stroke-opacity": true,
 	"color": true, "clip-rule": true, "visibility": true,
 	"letter-spacing": true, "word-spacing": true,
+	"font-style": true, "font-weight": true, "font-variant": true,
+	"font-stretch": true,
 }
 
 // geoAttrs lists per-element geometric attributes that tolerate the same
@@ -129,11 +136,12 @@ func OptimizePresentation(doc *dom.Node, refs *Refs, prec int) {
 		colorUsers = map[*dom.Node]bool{}
 		markColorUsers(doc, colorUsers)
 	}
+	inertLayout := !refs.Dynamic() && !refs.PageCSS && !wrapsText(doc)
 	doc.Walk(func(n *dom.Node) bool {
 		if n.Kind != dom.KindElement {
 			return true
 		}
-		optimizeStyleAttr(n, refs, prec)
+		optimizeStyleAttr(n, refs, prec, inertLayout)
 		dropTextProps(n, refs)
 		if colorUsers != nil && n.HasAttr("color") && !colorUsers[n] && !inheritsCurrentColor(n) {
 			// color only feeds currentColor: with no use of it here or
@@ -277,7 +285,7 @@ func minifyStylesheetText(n *dom.Node) {
 	}
 }
 
-func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int) {
+func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int, inertLayout bool) {
 	if !n.HasAttr("style") {
 		return
 	}
@@ -318,6 +326,9 @@ func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int) {
 			continue
 		}
 		if noText && textOnlyProps[d.prop] {
+			continue
+		}
+		if inertLayout && inertLayoutProps[d.prop] {
 			continue
 		}
 		if strings.Contains(d.val, "!") {
@@ -521,6 +532,42 @@ var textOnlyProps = map[string]bool{
 	"inline-size": true,
 }
 
+// inertLayoutProps only lay out lines of text: SVG text without
+// inline-size or shape-inside is placed glyph by glyph from x and y, so
+// editors' leftovers (Inkscape writes line-height:125% on every text)
+// change nothing.
+var inertLayoutProps = map[string]bool{
+	"line-height": true, "text-align": true, "text-align-last": true,
+	"text-indent": true,
+}
+
+// wrapsText reports whether any text in the document could lay out lines:
+// SVG 2 wrapping (inline-size, shape-inside), SVG 2 pre-formatted text
+// (white-space: pre and its kin break lines at line feeds), HTML in a
+// foreignObject, or Inkscape's flowed text.
+func wrapsText(doc *dom.Node) bool {
+	found := false
+	doc.Walk(func(n *dom.Node) bool {
+		if found || n.Kind != dom.KindElement {
+			return !found
+		}
+		if ln := localName(n.Name); ln == "foreignObject" || ln == "flowRoot" {
+			found = true
+			return false
+		}
+		for _, a := range n.Attrs {
+			v, ok := a.Value()
+			if a.Name == "inline-size" || a.Name == "shape-inside" || a.Name == "white-space" ||
+				(a.Name == "style" && (!ok || strings.Contains(v, "inline-size") || strings.Contains(v, "shape-inside") || strings.Contains(v, "white-space"))) {
+				found = true
+				return false
+			}
+		}
+		return true
+	})
+	return found
+}
+
 // textlessShape reports whether n is a basic shape or path with no
 // children: nothing inside it can be text, so text properties on it are
 // dead.
@@ -652,10 +699,20 @@ func isDroppableDefault(n *dom.Node, refs *Refs, prop, val string) bool {
 	if !inheritedProps[prop] {
 		return true
 	}
+	// The CSS of a page that inlines the SVG can set inherited text
+	// properties (a bold heading): a normal weight here resets it.
+	if refs.PageCSS && textOnlyProps[prop] {
+		return false
+	}
 	// The default was possibly masking an inherited value, now or once an
 	// animation sets one on an ancestor.
 	if refs.HasStylesheet || refs.HasUse || refs.HasAnimation {
 		return false
+	}
+	// The font shorthand sets every font-* longhand.
+	inStyle := prop
+	if strings.HasPrefix(prop, "font-") {
+		inStyle = "font"
 	}
 	for e := n.Parent; e != nil && e.Kind == dom.KindElement; e = e.Parent {
 		if e.HasAttr(prop) {
@@ -663,7 +720,7 @@ func isDroppableDefault(n *dom.Node, refs *Refs, prop, val string) bool {
 		}
 		if e.HasAttr("style") {
 			sv, ok := e.AttrValue("style")
-			if !ok || strings.Contains(sv, prop) {
+			if !ok || strings.Contains(sv, inStyle) {
 				return false
 			}
 		}
