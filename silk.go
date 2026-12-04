@@ -152,6 +152,7 @@ func optimizeOnce(svg []byte, opts Options, cache *pass.PathCache) ([]byte, erro
 		pass.OptimizeImages(doc, cache)
 	}
 	pass.OptimizePresentation(doc, refs, prec)
+	pass.DropRepeatedTextPositions(doc, refs)
 	pass.ShareGradientStops(doc, refs)
 	pass.CollapseGroups(doc, refs)
 	pass.ConvertTransforms(doc, transformPrecision(opts))
