@@ -84,7 +84,8 @@ func DefaultOptions() Options {
 //   - Visually lossless: the result renders identically to the input within
 //     the configured precision tolerance.
 //   - Deterministic: identical (svg, opts) always yields byte-identical
-//     output.
+//     output for a given Go version. Embedded PNG images go through
+//     compress/flate, whose output may change between Go releases.
 //   - Idempotent: Optimize(Optimize(x)) == Optimize(x), byte for byte.
 //   - Total: never panics, never loops forever, even on hostile input.
 //

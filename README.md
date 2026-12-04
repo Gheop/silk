@@ -229,7 +229,11 @@ animation.
   round joins and caps needs none. The point that closes a
   stroked subpath lands on its start also in float32, as Chrome sums it.
   Under filters, segment removal stays off.
-- **Deterministic.** The same `(svg, opts)` always gives the same bytes.
+- **Deterministic.** The same `(svg, opts)` always gives the same bytes
+  with a given Go version. Embedded PNG images are recompressed with Go's
+  `compress/flate`, whose output can change from one Go release to the
+  next: a silk built with another Go version can write different image
+  bytes, with the same decoded pixels.
 - **Idempotent.** `Optimize(Optimize(x)) == Optimize(x)`, byte for byte. If
   the pipeline finds no fixed point, it returns the input unchanged.
 - **Total.** No panic, no endless loop, bounded memory, also on malformed,
