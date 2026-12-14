@@ -28,15 +28,14 @@ func OptimizeJPEG(in []byte) (out []byte, ok bool) {
 	var b bytes.Buffer
 	b.Write(in[:2])
 	var (
-		fr       frame
-		haveSOF  bool
-		restart  int
-		huff     [8]*huffTable // indexed like token.table
-		p        = 2
-		sawScan  bool
-		finished bool
+		fr      frame
+		haveSOF bool
+		restart int
+		huff    [8]*huffTable // indexed like token.table
+		p       = 2
+		sawScan bool
 	)
-	for !finished {
+	for {
 		// Markers may be preceded by any number of 0xFF fill bytes.
 		if p >= len(in) || in[p] != 0xFF {
 			return nil, false
@@ -54,8 +53,7 @@ func OptimizeJPEG(in []byte) (out []byte, ok bool) {
 				return nil, false
 			}
 			b.Write([]byte{0xFF, 0xD9})
-			finished = true
-			continue
+			break
 		}
 		if m == 0x01 || (m >= 0xD0 && m <= 0xD8) {
 			return nil, false // stray standalone marker
@@ -81,8 +79,10 @@ func OptimizeJPEG(in []byte) (out []byte, ok bool) {
 			}
 			haveSOF = true
 			b.Write(whole)
-		case m >= 0xC2 && m <= 0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC:
-			return nil, false // progressive, lossless, arithmetic
+		case m >= 0xC2 && m <= 0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC, m == 0xDC:
+			// Progressive, lossless, arithmetic; DNL: height defined after
+			// the scan.
+			return nil, false
 		case m == 0xC4: // DHT: read, then regenerated before each scan
 			if !parseDHT(seg, &huff) {
 				return nil, false
@@ -93,8 +93,6 @@ func OptimizeJPEG(in []byte) (out []byte, ok bool) {
 			}
 			restart = int(binary.BigEndian.Uint16(seg))
 			b.Write(whole)
-		case m == 0xDC: // DNL: height defined after the scan
-			return nil, false
 		case m == 0xFE || m == 0xED || (m == 0xE1 && bytes.HasPrefix(seg, []byte("http://ns.adobe.com/xap/1.0/\x00"))):
 			// Comment, Photoshop resources, XMP: not drawn.
 		case m == 0xDA: // SOS
