@@ -414,18 +414,11 @@ func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int, inertLayout bool) {
 		if inertLayout && inertLayoutProps[d.prop] {
 			continue
 		}
-		if strings.Contains(d.val, "!") {
-			kept = append(kept, d) // !important: priority games, hands off
-			continue
-		}
-		if strings.ContainsAny(d.val, `"'`) {
-			// Quoted values (font names, url("#a")) stay as written: the
-			// reference scan reads unquoted url(#a) in attributes.
+		if strings.Contains(d.val, "!") || strings.ContainsAny(d.val, `"'`) || d.prop != strings.ToLower(d.prop) {
+			// Hands off !important (priority games), quoted values (font
+			// names, url("#a"): the reference scan reads unquoted url(#a) in
+			// attributes) and non-canonical casing (renderer-dependent).
 			kept = append(kept, d)
-			continue
-		}
-		if d.prop != strings.ToLower(d.prop) {
-			kept = append(kept, d) // non-canonical casing: renderer-dependent
 			continue
 		}
 		if colorProps[d.prop] {
