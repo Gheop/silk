@@ -156,7 +156,8 @@ func translatePath(cs []path.Cmd, dx, dy float64) {
 }
 
 // paintsFromServer reports whether the element's fill or stroke may come
-// from a paint server, set on itself or inherited.
+// from a paint server, set on itself or inherited: a url() (gradient or
+// pattern) in an attribute or an inline style, or an opaque value.
 func paintsFromServer(n *dom.Node) bool {
 	for e := n; e != nil && e.Kind == dom.KindElement; e = e.Parent {
 		for _, name := range [...]string{"fill", "stroke", "style"} {
