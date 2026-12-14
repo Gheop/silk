@@ -514,8 +514,9 @@ func hasColorAttr(doc *dom.Node) bool {
 		if n.HasAttr("color") {
 			return true
 		}
+		// A color in the style may move out of it into an attribute.
 		v, ok := n.AttrValue("style")
-		return ok && strings.Contains(strings.ToLower(v), "color") // may move out of the style into an attribute
+		return ok && strings.Contains(strings.ToLower(v), "color")
 	})
 }
 
@@ -535,11 +536,9 @@ func anyElement(doc *dom.Node, pred func(*dom.Node) bool) bool {
 func markColorUsers(n *dom.Node, users map[*dom.Node]bool) bool {
 	used := false
 	if n.Kind == dom.KindElement {
-		switch strings.ToLower(localName(n.Name)) {
-		case "use", "feimage", "foreignobject":
-			// Imported content, or HTML whose text takes color.
-			used = true
-		}
+		// Imported content, or HTML whose text takes color.
+		ln := strings.ToLower(localName(n.Name))
+		used = ln == "use" || ln == "feimage" || ln == "foreignobject"
 		for i := range n.Attrs {
 			if n.Attrs[i].Name == "d" {
 				continue // path data holds neither word, and can be huge
