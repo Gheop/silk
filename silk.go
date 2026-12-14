@@ -119,7 +119,7 @@ func Optimize(svg []byte, opts Options) ([]byte, error) {
 		}
 		if bytes.Equal(next, out) {
 			if len(out) >= len(svg) {
-				return clone(svg), nil
+				return bytes.Clone(svg), nil
 			}
 			return out, nil
 		}
@@ -127,7 +127,7 @@ func Optimize(svg []byte, opts Options) ([]byte, error) {
 	}
 	// No fixed point within the bound: the input is the only answer that is
 	// both safe and idempotent.
-	return clone(svg), nil
+	return bytes.Clone(svg), nil
 }
 
 func optimizeOnce(svg []byte, opts Options, cache *pass.PathCache) ([]byte, error) {
@@ -237,8 +237,4 @@ func transformPrecision(opts Options) int {
 		return opts.TransformPrecision
 	}
 	return -1
-}
-
-func clone(b []byte) []byte {
-	return append([]byte(nil), b...)
 }
