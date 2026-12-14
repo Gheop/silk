@@ -39,9 +39,6 @@ func ConvertTransforms(doc *dom.Node, prec int) {
 			return true
 		}
 		for _, attr := range transformAttrs {
-			if !n.HasAttr(attr) {
-				continue
-			}
 			v, ok := n.AttrValue(attr)
 			if !ok {
 				continue
@@ -154,12 +151,11 @@ func parseTransformList(s string) (matrix, error) {
 		var args []float64
 		for {
 			p.skipSep()
+			if p.expect(')') {
+				break
+			}
 			if p.eof() {
 				return m, tsyntaxError{}
-			}
-			if p.peek() == ')' {
-				p.pos++
-				break
 			}
 			v, err := p.number()
 			if err != nil {
@@ -232,13 +228,6 @@ type tparser struct {
 
 func (p *tparser) eof() bool { return p.pos >= len(p.s) }
 
-func (p *tparser) peek() byte {
-	if p.eof() {
-		return 0
-	}
-	return p.s[p.pos]
-}
-
 func (p *tparser) skipWsp() {
 	for !p.eof() {
 		switch p.s[p.pos] {
@@ -252,14 +241,13 @@ func (p *tparser) skipWsp() {
 
 func (p *tparser) skipSep() {
 	p.skipWsp()
-	if !p.eof() && p.s[p.pos] == ',' {
-		p.pos++
+	if p.expect(',') {
 		p.skipWsp()
 	}
 }
 
 func (p *tparser) expect(c byte) bool {
-	if p.peek() == c {
+	if !p.eof() && p.s[p.pos] == c {
 		p.pos++
 		return true
 	}
@@ -268,26 +256,20 @@ func (p *tparser) expect(c byte) bool {
 
 func (p *tparser) ident() string {
 	start := p.pos
-	for !p.eof() {
-		c := p.s[p.pos]
-		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' {
-			p.pos++
-			continue
+	for ; !p.eof(); p.pos++ {
+		if c := p.s[p.pos]; !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') {
+			break
 		}
-		break
 	}
 	return p.s[start:p.pos]
 }
 
 func (p *tparser) number() (float64, error) {
 	start := p.pos
-	for !p.eof() {
-		c := p.s[p.pos]
-		if c >= '0' && c <= '9' || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E' {
-			p.pos++
-			continue
+	for ; !p.eof(); p.pos++ {
+		if c := p.s[p.pos]; !(c >= '0' && c <= '9' || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E') {
+			break
 		}
-		break
 	}
 	v, err := strconv.ParseFloat(p.s[start:p.pos], 64)
 	if err != nil {
