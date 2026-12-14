@@ -712,9 +712,12 @@ func dropTextProps(n *dom.Node, refs *Refs) {
 	}
 }
 
+// optimizeColorAttrs drops the attributes set to a removable initial value
+// and gives the remaining colors their shortest spelling.
 func optimizeColorAttrs(n *dom.Node, refs *Refs, names []string) {
 	for _, prop := range names {
-		if !colorProps[prop] {
+		color := colorProps[prop]
+		if _, known := defaultValues[prop]; !known && !color {
 			continue
 		}
 		v, ok := n.AttrValue(prop)
@@ -723,24 +726,9 @@ func optimizeColorAttrs(n *dom.Node, refs *Refs, names []string) {
 		}
 		if isDroppableDefault(n, refs, prop, strings.ToLower(strings.TrimSpace(v))) {
 			n.RemoveAttr(prop)
-			continue
-		}
-		if s := shortestColor(v); s != v {
-			n.SetAttr(prop, s)
-		}
-	}
-	for _, prop := range names {
-		defaults, known := defaultValues[prop]
-		if !known || colorProps[prop] {
-			continue
-		}
-		if v, ok := n.AttrValue(prop); ok {
-			norm := strings.ToLower(strings.TrimSpace(v))
-			for _, d := range defaults {
-				if norm == d && isDroppableDefault(n, refs, prop, norm) {
-					n.RemoveAttr(prop)
-					break
-				}
+		} else if color {
+			if s := shortestColor(v); s != v {
+				n.SetAttr(prop, s)
 			}
 		}
 	}
