@@ -142,9 +142,8 @@ type vecTracker struct{ x, y, sx, sy float64 }
 // past c. Commands must be fed in order.
 func (t *vecTracker) next(c Cmd) inVec {
 	var out inVec
-	rel := c.Op >= 'a'
 	ox, oy := 0.0, 0.0
-	if rel {
+	if c.Op >= 'a' {
 		ox, oy = t.x, t.y
 	}
 	switch c.Op | 0x20 {
@@ -153,40 +152,23 @@ func (t *vecTracker) next(c Cmd) inVec {
 		t.sx, t.sy = t.x, t.y
 	case 'z':
 		t.x, t.y = t.sx, t.sy
-	case 'l':
-		out = inVec{ox + c.Args[0] - t.x, oy + c.Args[1] - t.y, true}
-		t.x, t.y = ox+c.Args[0], oy+c.Args[1]
 	case 'h':
-		nx := c.Args[0]
-		if rel {
-			nx += t.x
-		}
-		out = inVec{nx - t.x, 0, true}
-		t.x = nx
+		out = inVec{ox + c.Args[0] - t.x, 0, true}
+		t.x = ox + c.Args[0]
 	case 'v':
-		ny := c.Args[0]
-		if rel {
-			ny += t.y
+		out = inVec{0, oy + c.Args[0] - t.y, true}
+		t.y = oy + c.Args[0]
+	case 'l', 'c', 's', 'q', 't', 'a':
+		// The first geometric point is the first control, or the endpoint
+		// for lines and arcs. An s has no explicit first control (it is a
+		// reflection): its second edge is the first vertex-anchored vector
+		// the consumer computes.
+		f, n := 0, len(c.Args)
+		if c.Op|0x20 == 'a' {
+			f = 5
 		}
-		out = inVec{0, ny - t.y, true}
-		t.y = ny
-	case 'c':
-		out = inVec{ox + c.Args[0] - t.x, oy + c.Args[1] - t.y, true}
-		t.x, t.y = ox+c.Args[4], oy+c.Args[5]
-	case 's':
-		// The first control is a reflection; the second edge is the
-		// first vertex-anchored vector the consumer computes.
-		out = inVec{ox + c.Args[0] - t.x, oy + c.Args[1] - t.y, true}
-		t.x, t.y = ox+c.Args[2], oy+c.Args[3]
-	case 'q':
-		out = inVec{ox + c.Args[0] - t.x, oy + c.Args[1] - t.y, true}
-		t.x, t.y = ox+c.Args[2], oy+c.Args[3]
-	case 't':
-		out = inVec{ox + c.Args[0] - t.x, oy + c.Args[1] - t.y, true}
-		t.x, t.y = ox+c.Args[0], oy+c.Args[1]
-	case 'a':
-		out = inVec{ox + c.Args[5] - t.x, oy + c.Args[6] - t.y, true}
-		t.x, t.y = ox+c.Args[5], oy+c.Args[6]
+		out = inVec{ox + c.Args[f] - t.x, oy + c.Args[f+1] - t.y, true}
+		t.x, t.y = ox+c.Args[n-2], oy+c.Args[n-1]
 	}
 	return out
 }
