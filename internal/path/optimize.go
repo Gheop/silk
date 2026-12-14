@@ -882,8 +882,9 @@ func (st *state) refCur() (float64, float64) {
 }
 
 // dropNoop drops a command whose every consumer-visible point collapses onto
-// the current point. pts are the absolute exact points of the command.
-func (st *state) dropNoop(endX, endY float64, pts ...float64) bool {
+// the current point. pts are the absolute exact points of the command,
+// endpoint first.
+func (st *state) dropNoop(pts ...float64) bool {
 	if !st.o.RemoveNoops || st.nextRefl {
 		return false
 	}
@@ -893,14 +894,11 @@ func (st *state) dropNoop(endX, endY float64, pts ...float64) bool {
 			return false
 		}
 	}
-	if math.Abs(st.q(endX)-rx) > st.tol || math.Abs(st.q(endY)-ry) > st.tol {
-		return false
-	}
 	// Only the exact point advances: nothing was emitted, so the smooth-
 	// reflection state still describes the last command the consumer will
 	// actually see. Clearing it here made a later curve eligible for s/S
 	// against the wrong reflection base.
-	st.cx, st.cy = endX, endY
+	st.cx, st.cy = pts[0], pts[1]
 	return true
 }
 
