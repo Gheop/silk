@@ -129,22 +129,27 @@ func PrewarmPaths(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
 	docSafe := noopSafeDoc(doc)
 	var jobs []pathCacheKey
 	seen := map[pathCacheKey]bool{}
-	doc.Walk(func(n *dom.Node) bool {
-		if n.Kind != dom.KindElement || !pathDataElements[localName(n.Name)] {
-			return true
-		}
-		d, ok := n.AttrValue("d")
-		if !ok {
-			return true
-		}
+	walkPathData(doc, func(n *dom.Node, d string) {
 		key := pathCacheKey{d, pathOptions(refs, n, prec, docSafe)}
 		if !seen[key] {
 			seen[key] = true
 			jobs = append(jobs, key)
 		}
-		return true
 	})
 	cache.optimizeAll(jobs)
+}
+
+// walkPathData calls fn with every element of the document that carries
+// path data, and that data.
+func walkPathData(doc *dom.Node, fn func(n *dom.Node, d string)) {
+	doc.Walk(func(n *dom.Node) bool {
+		if n.Kind == dom.KindElement && pathDataElements[localName(n.Name)] {
+			if d, ok := n.AttrValue("d"); ok {
+				fn(n, d)
+			}
+		}
+		return true
+	})
 }
 
 // optimizeAll fills the cache for every key, concurrently when there is
@@ -507,21 +512,13 @@ func markerSafeElement(refs *Refs, n *dom.Node) bool {
 // strictly shorter. Unparseable path data is left as found.
 func OptimizePaths(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
 	docSafe := noopSafeDoc(doc)
-	doc.Walk(func(n *dom.Node) bool {
-		if n.Kind != dom.KindElement || !pathDataElements[localName(n.Name)] {
-			return true
-		}
-		d, ok := n.AttrValue("d")
-		if !ok {
-			return true
-		}
+	walkPathData(doc, func(n *dom.Node, d string) {
 		out, ok := cache.optimize(d, pathOptions(refs, n, prec, docSafe))
 		// An empty result is only valid when the input path was itself
 		// empty of any drawing.
 		if ok && len(out) > 0 && len(out) < len(d) {
 			n.SetAttr("d", out)
 		}
-		return true
 	})
 }
 
