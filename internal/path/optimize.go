@@ -1497,25 +1497,19 @@ func (st *state) end32(c *cand) (float32, float32) {
 		}
 		return float32(quantize(c.args[i], c.prec))
 	}
-	rel := c.op >= 'a'
+	var ox, oy float32
+	if c.op >= 'a' {
+		ox, oy = st.x32, st.y32
+	}
 	switch c.op | 0x20 {
 	case 'z':
 		return st.sx32, st.sy32
 	case 'h':
-		if rel {
-			return st.x32 + val(0), st.y32
-		}
-		return val(0), st.y32
+		return ox + val(0), st.y32
 	case 'v':
-		if rel {
-			return st.x32, st.y32 + val(0)
-		}
-		return st.x32, val(0)
+		return st.x32, oy + val(0)
 	}
-	if rel {
-		return st.x32 + val(n-2), st.y32 + val(n-1)
-	}
-	return val(n - 2), val(n - 1)
+	return ox + val(n-2), oy + val(n-1)
 }
 
 // denoted is the command a consumer parses back from this encoding: the
