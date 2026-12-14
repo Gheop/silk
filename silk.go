@@ -190,11 +190,8 @@ func docScale(doc *dom.Node) float64 {
 	var root *dom.Node
 	for _, c := range doc.Children {
 		if c.Kind == dom.KindElement {
-			name := c.Name
-			if i := strings.IndexByte(name, ':'); i >= 0 {
-				name = name[i+1:]
-			}
-			if name == "svg" {
+			// The local name: past the prefix's colon, if any.
+			if c.Name[strings.IndexByte(c.Name, ':')+1:] == "svg" {
 				root = c
 			}
 			break
