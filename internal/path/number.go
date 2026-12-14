@@ -39,7 +39,7 @@ func formatNumber(dst []byte, v float64, prec int) []byte {
 		dst = strconv.AppendFloat(dst, v, 'f', -1, 64)
 		return minimizeDecimalAt(dst, mark)
 	}
-	f := minimizeDecimal(strconv.AppendFloat(nil, v, 'f', -1, 64))
+	f := minimizeDecimalAt(strconv.AppendFloat(nil, v, 'f', -1, 64), 0)
 	e := compactExponent(strconv.AppendFloat(nil, v, 'e', -1, 64))
 	if len(e) < len(f) {
 		return append(dst, e...)
@@ -296,19 +296,6 @@ func appendScaledDecimal(dst []byte, k int64, prec int) []byte {
 		dst = append(dst, '0')
 	}
 	return append(dst, frac...)
-}
-
-// minimizeDecimal rewrites "0.5" as ".5" and "-0.5" as "-.5".
-func minimizeDecimal(f []byte) []byte {
-	if len(f) > 2 && f[0] == '0' && f[1] == '.' {
-		return f[1:]
-	}
-	if len(f) > 3 && f[0] == '-' && f[1] == '0' && f[2] == '.' {
-		f = f[1:]
-		f[0] = '-'
-		return f
-	}
-	return f
 }
 
 // compactExponent rewrites strconv's "1.25e-07" as "1.25e-7" and "5e+06" as
