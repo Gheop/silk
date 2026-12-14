@@ -579,12 +579,9 @@ func noopSafeElement(n *dom.Node) bool {
 	for e := n; e != nil && e.Kind == dom.KindElement; e = e.Parent {
 		// An inline style outranks the element's own attributes.
 		if e.HasAttr("style") {
-			v, ok := e.AttrValue("style")
-			if !ok {
-				return false
-			}
-			st, ok := readStyleStroke(v)
-			if !ok || st.marker {
+			v, vok := e.AttrValue("style")
+			st, sok := readStyleStroke(v)
+			if !vok || !sok || st.marker {
 				return false
 			}
 			if st.stroke && !strokeResolved {

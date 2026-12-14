@@ -449,11 +449,8 @@ func strokeInfo(n *dom.Node) (stroked bool, width float64, ok bool) {
 		// apart, since its width or miter limit could set the reach.
 		if e.HasAttr("style") {
 			v, vok := e.AttrValue("style")
-			if !vok {
-				return false, 0, false
-			}
 			st, sok := readStyleStroke(v)
-			if !sok || (st.stroke && !strokeSeen && !st.none) {
+			if !vok || !sok || (st.stroke && !strokeSeen && !st.none) {
 				return false, 0, false
 			}
 			strokeSeen = strokeSeen || st.stroke
