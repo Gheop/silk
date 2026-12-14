@@ -118,11 +118,8 @@ func collapseGroup(g *dom.Node, refs *Refs) bool {
 	var moves []move
 	for i := range g.Attrs {
 		a := &g.Attrs[i]
-		if !pushableAttrs[a.Name] {
-			return false
-		}
 		v, ok := a.Value()
-		if !ok {
+		if !ok || !pushableAttrs[a.Name] {
 			return false
 		}
 		switch {
@@ -145,10 +142,9 @@ func collapseGroup(g *dom.Node, refs *Refs) bool {
 				if !cok {
 					return false
 				}
-				moves = append(moves, move{"transform", v + " " + cv})
-			} else {
-				moves = append(moves, move{"transform", v})
+				v += " " + cv
 			}
+			moves = append(moves, move{"transform", v})
 		case child.HasAttr(a.Name):
 			cv, cok := child.AttrValue(a.Name)
 			if !cok || cv == "inherit" {
