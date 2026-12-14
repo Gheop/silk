@@ -291,9 +291,7 @@ func readPNG(out string) (*image.NRGBA, error) {
 // within tolerance. It skips when resvg is not installed.
 func Compare(t *testing.T, name string, original, optimized []byte) {
 	t.Helper()
-	if ResvgPath() == "" {
-		t.Skip("resvg not installed; skipping fidelity check")
-	}
+	requireTool(t, ResvgPath(), "resvg", "", "fidelity check")
 	compareWith(t, Resvg, "resvg", name, original, optimized, Result.Acceptable)
 }
 
@@ -301,12 +299,7 @@ func Compare(t *testing.T, name string, original, optimized []byte) {
 // installed.
 func CompareChrome(t *testing.T, name string, original, optimized []byte) {
 	t.Helper()
-	if ChromePath() == "" {
-		if os.Getenv("SILK_REQUIRE_CHROME") != "" {
-			t.Fatal("chrome not installed and SILK_REQUIRE_CHROME is set")
-		}
-		t.Skip("chrome not installed; skipping browser fidelity check")
-	}
+	requireTool(t, ChromePath(), "chrome", "SILK_REQUIRE_CHROME", "browser fidelity check")
 	compareWith(t, Chrome, "chrome", name, original, optimized, Result.AcceptableBrowser)
 }
 
@@ -314,16 +307,24 @@ func CompareChrome(t *testing.T, name string, original, optimized []byte) {
 // not installed, unless SILK_REQUIRE_LIBRSVG is set.
 func CompareLibrsvg(t *testing.T, name string, original, optimized []byte) {
 	t.Helper()
-	if LibrsvgPath() == "" {
-		if os.Getenv("SILK_REQUIRE_LIBRSVG") != "" {
-			t.Fatal("rsvg-convert not installed and SILK_REQUIRE_LIBRSVG is set")
-		}
-		t.Skip("rsvg-convert not installed; skipping librsvg fidelity check")
-	}
+	requireTool(t, LibrsvgPath(), "rsvg-convert", "SILK_REQUIRE_LIBRSVG", "librsvg fidelity check")
 	// Cairo measures pixel coverage in steps of 1/15: a sub-tolerance shift
 	// of a thin stroke moves whole rows by 17/255, like Skia's perimeter
 	// shifts. The browser soft budget applies; the strong gate is the same.
 	compareWith(t, Librsvg, "librsvg", name, original, optimized, Result.AcceptableBrowser)
+}
+
+// requireTool skips t when the renderer at path is missing, or fails it when
+// the environment variable env demands the renderer.
+func requireTool(t *testing.T, path, tool, env, check string) {
+	t.Helper()
+	if path != "" {
+		return
+	}
+	if os.Getenv(env) != "" {
+		t.Fatalf("%s not installed and %s is set", tool, env)
+	}
+	t.Skipf("%s not installed; skipping %s", tool, check)
 }
 
 func compareWith(t *testing.T, render Renderer, renderer, name string, original, optimized []byte, ok func(Result) bool) {
