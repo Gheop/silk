@@ -74,8 +74,7 @@ func (m *merger) mergeChildren(parent *dom.Node) {
 			}
 			if parts == nil {
 				first := &union.pieces[0]
-				da := m.joinable(first.d, first.mode)
-				parts = []string{da}
+				parts = []string{m.joinable(first.d, first.mode)}
 			}
 			parts = append(parts, dbNorm)
 			acc = union
