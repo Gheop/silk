@@ -82,9 +82,6 @@ var foldAttrBlockers = [...]string{
 }
 
 func foldCandidate(n *dom.Node, refs *Refs, prec int, docSafe bool) (fold, bool) {
-	if !n.HasAttr("transform") || !n.HasAttr("d") {
-		return fold{}, false
-	}
 	tv, ok := n.AttrValue("transform")
 	if !ok {
 		return fold{}, false
@@ -119,13 +116,7 @@ func foldCandidate(n *dom.Node, refs *Refs, prec int, docSafe bool) (fold, bool)
 		// and exact coordinates would carry the float noise of the sum.
 		return fold{}, false
 	}
-	return fold{
-		n:         n,
-		transform: tv,
-		dx:        m.e,
-		dy:        m.f,
-		before:    pathCacheKey{d, mode},
-	}, true
+	return fold{n: n, transform: tv, dx: m.e, dy: m.f, before: pathCacheKey{d, mode}}, true
 }
 
 // translatePath shifts every absolute coordinate of cs by (dx, dy).
