@@ -229,7 +229,7 @@ func (s *scanner) number() (float64, error) {
 	if exact && !hasExp && mant < 1<<53 && fracDigits <= 22 {
 		v := float64(mant)
 		if fracDigits > 0 {
-			v /= pow10f[fracDigits]
+			v /= pow10[fracDigits]
 		}
 		if neg {
 			v = -v
@@ -276,10 +276,6 @@ func (s *scanner) digitsAcc(mant *uint64, exact *bool) int {
 	}
 	return n
 }
-
-// pow10f[n] = 10^n, exact in float64 up to 1e22.
-var pow10f = [...]float64{1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
-	1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22}
 
 // flag reads an arc flag: exactly one '0' or '1', no sign, no fraction.
 func (s *scanner) flag() (float64, error) {
