@@ -336,9 +336,7 @@ func localPrec(prec int, vecs ...float64) int {
 		for threshold := 0.1; m < threshold && needed < 12; threshold /= 10 {
 			needed++
 		}
-		if needed > out {
-			out = needed
-		}
+		out = max(out, needed)
 	}
 	return min(out, 12)
 }
