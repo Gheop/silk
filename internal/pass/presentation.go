@@ -303,22 +303,13 @@ func roundAttr(n *dom.Node, name string, prec int) {
 // a sign or a dot glued to the previous pair ("10 10-10 10"); within a pair
 // it reads the compact form.
 func minifyPoints(v string, prec int) (string, bool) {
-	s, ok := minifyNumbers(v, prec)
+	var buf [4]float64 // a short list stays on the stack
+	vals, ok := appendNumbers(buf[:0], v)
 	if !ok {
 		return "", false
 	}
-	var vals []float64
-	for _, f := range strings.FieldsFunc(v, func(r rune) bool {
-		return r == ' ' || r == ',' || r == '\t' || r == '\n' || r == '\r'
-	}) {
-		x, err := strconv.ParseFloat(f, 64)
-		if err != nil {
-			return "", false
-		}
-		vals = append(vals, x)
-	}
 	if len(vals) <= 2 {
-		return s, true
+		return minifyNumbers(v, prec)
 	}
 	var out []byte
 	for i := 0; i < len(vals); i += 2 {
@@ -335,26 +326,31 @@ func minifyPoints(v string, prec int) (string, bool) {
 // other units, keywords — reports false.
 func minifyNumbers(v string, prec int) (string, bool) {
 	s := strings.TrimSpace(v)
-	if s == "" {
-		return "", false
-	}
 	if strings.HasSuffix(s, "px") && !strings.ContainsAny(s, " ,\t\n") {
 		s = s[:len(s)-2]
 	}
-	var vals []float64
-	for _, f := range strings.FieldsFunc(s, func(r rune) bool {
-		return r == ' ' || r == ',' || r == '\t' || r == '\n' || r == '\r'
-	}) {
-		x, err := strconv.ParseFloat(f, 64)
-		if err != nil {
-			return "", false
-		}
-		vals = append(vals, x)
-	}
-	if len(vals) == 0 {
+	var buf [4]float64
+	vals, ok := appendNumbers(buf[:0], s)
+	if !ok || len(vals) == 0 {
 		return "", false
 	}
 	return string(path.AppendNumberList(nil, vals, prec)), true
+}
+
+// appendNumbers appends the numbers of a comma/space separated list to dst.
+func appendNumbers(dst []float64, s string) ([]float64, bool) {
+	for _, f := range strings.FieldsFunc(s, isListSep) {
+		x, err := strconv.ParseFloat(f, 64)
+		if err != nil {
+			return nil, false
+		}
+		dst = append(dst, x)
+	}
+	return dst, true
+}
+
+func isListSep(r rune) bool {
+	return r == ' ' || r == ',' || r == '\t' || r == '\n' || r == '\r'
 }
 
 // minifyStylesheetText collapses whitespace runs in a <style> element's text
@@ -961,9 +957,7 @@ func dasharrayHasNegative(n *dom.Node) bool {
 // dasharrayValueHasNegative reports a negative entry (even -0) in a dash
 // list, whichever separator the list uses.
 func dasharrayValueHasNegative(v string) bool {
-	for _, f := range strings.FieldsFunc(v, func(r rune) bool {
-		return r == ' ' || r == ',' || r == '\t' || r == '\n' || r == '\r'
-	}) {
+	for _, f := range strings.FieldsFunc(v, isListSep) {
 		if strings.HasPrefix(f, "-") {
 			return true
 		}
