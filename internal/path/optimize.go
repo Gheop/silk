@@ -528,31 +528,28 @@ func (r *lineRun) extend(cx, cy, nx, ny, tol float64) bool {
 	if l2 == 0 {
 		return false
 	}
-	if l2 < 1e4*tol*tol {
+	switch {
+	case l2 < 1e4*tol*tol:
 		if len(r.mids) >= maxShortRun || !extendsRun(r.sx, r.sy, r.mids, cx, cy, nx, ny, tol) {
 			return false
 		}
 		if r.cone {
 			r.constrain(cx, cy, nx, ny, tol)
 		}
-		r.mids = append(r.mids, [2]float64{cx, cy})
-		return true
-	}
-	if len(r.mids) < coneThreshold {
+	case len(r.mids) < coneThreshold:
 		if !extendsRun(r.sx, r.sy, r.mids, cx, cy, nx, ny, tol) {
 			return false
 		}
-		r.mids = append(r.mids, [2]float64{cx, cy})
-		return true
-	}
-	if !r.cone {
-		r.build(cx, cy, tol)
-	}
-	lo, hi := r.lo, r.hi
-	r.constrain(cx, cy, nx, ny, tol)
-	if a := r.angleTo(nx, ny); a < r.lo || a > r.hi {
-		r.lo, r.hi = lo, hi
-		return false
+	default:
+		if !r.cone {
+			r.build(cx, cy, tol)
+		}
+		lo, hi := r.lo, r.hi
+		r.constrain(cx, cy, nx, ny, tol)
+		if a := r.angleTo(nx, ny); a < r.lo || a > r.hi {
+			r.lo, r.hi = lo, hi
+			return false
+		}
 	}
 	r.mids = append(r.mids, [2]float64{cx, cy})
 	return true
