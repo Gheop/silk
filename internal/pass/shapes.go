@@ -64,11 +64,8 @@ func becomePath(n *dom.Node, d []byte, drop ...string) {
 	// Keep the namespace prefix: a prefixed shape resolves through the
 	// prefix, and dropping it would rebind the element to whatever default
 	// namespace is in scope.
-	if i := strings.IndexByte(n.Name, ':'); i >= 0 {
-		n.Rename(n.Name[:i+1] + "path")
-	} else {
-		n.Rename("path")
-	}
+	prefix := n.Name[:len(n.Name)-len(localName(n.Name))]
+	n.Rename(prefix + "path")
 }
 
 func convertLine(n *dom.Node) {
@@ -79,9 +76,8 @@ func convertLine(n *dom.Node) {
 	if !ok1 || !ok2 || !ok3 || !ok4 {
 		return
 	}
-	d := append([]byte("M"), path.AppendNumberList(nil, []float64{x1, y1}, -1)...)
-	d = append(d, 'L')
-	d = path.AppendNumberList(d, []float64{x2, y2}, -1)
+	d := path.AppendNumberList([]byte("M"), []float64{x1, y1}, -1)
+	d = path.AppendNumberList(append(d, 'L'), []float64{x2, y2}, -1)
 	becomePath(n, d, "x1", "y1", "x2", "y2")
 }
 
@@ -100,15 +96,11 @@ func convertRect(n *dom.Node, refs *Refs) {
 	if !ok1 || !ok2 || !ok3 || w <= 0 || h <= 0 {
 		return
 	}
-	d := append([]byte("M"), path.AppendNumberList(nil, []float64{x, y}, -1)...)
-	d = append(d, 'h')
-	d = path.AppendNumberList(d, []float64{w}, -1)
-	d = append(d, 'v')
-	d = path.AppendNumberList(d, []float64{h}, -1)
-	d = append(d, 'h')
-	d = path.AppendNumberList(d, []float64{-w}, -1)
-	d = append(d, 'z')
-	becomePath(n, d, "x", "y", "width", "height")
+	d := path.AppendNumberList([]byte("M"), []float64{x, y}, -1)
+	d = path.AppendNumberList(append(d, 'h'), []float64{w}, -1)
+	d = path.AppendNumberList(append(d, 'v'), []float64{h}, -1)
+	d = path.AppendNumberList(append(d, 'h'), []float64{-w}, -1)
+	becomePath(n, append(d, 'z'), "x", "y", "width", "height")
 }
 
 func convertPoly(n *dom.Node, closed bool) {
@@ -129,7 +121,7 @@ func convertPoly(n *dom.Node, closed bool) {
 	if len(vals) < 4 || len(vals)%2 != 0 {
 		return
 	}
-	d := append([]byte("M"), path.AppendNumberList(nil, vals, -1)...)
+	d := path.AppendNumberList([]byte("M"), vals, -1)
 	if closed {
 		d = append(d, 'z')
 	}
