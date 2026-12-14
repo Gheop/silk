@@ -210,29 +210,24 @@ func pathOptions(refs *Refs, n *dom.Node, prec int, docSafe bool) pathMode {
 		// that concretely carry markers keep exact coordinates.
 		return pathMode{prec: -1}
 	}
-	dashSafe := dashSafeElement(refs, n) || unstrokedElement(refs, n)
-	if !dashSafe && prec >= 0 {
-		prec = min(prec+dashBump(n), 10)
-	}
-	if underFilter(n) || !dashSafe {
-		// A filter's primitives sample relative to the geometry, so segment
-		// removal and vertex merging (which can change the tight bbox) stay
-		// off; plain coordinate rounding measures within tolerance even
-		// through feTurbulence on the corpus. The same holds for dashes.
-		// Under a filter a round stroke still moves with the path; dashes
-		// cut it at points that depend on the path length.
-		if !dashSafe {
-			return pathMode{prec: prec}
+	// A filter's primitives sample relative to the geometry, so segment
+	// removal and vertex merging (which can change the tight bbox) stay
+	// off; plain coordinate rounding measures within tolerance even
+	// through feTurbulence on the corpus. The same holds for dashes.
+	// Under a filter a round stroke still moves with the path; dashes
+	// cut it at points that depend on the path length.
+	if !dashSafeElement(refs, n) && !unstrokedElement(refs, n) {
+		if prec >= 0 {
+			prec = min(prec+dashBump(n), 10)
 		}
-		return pathMode{prec: prec, round: docSafe && roundStrokeElement(n), thin: docSafe && thinStrokeElement(n, prec)}
+		return pathMode{prec: prec}
 	}
-	return pathMode{
-		prec:      prec,
-		noops:     docSafe && noopSafeElement(n),
-		collinear: docSafe && markerSafeElement(refs, n),
-		round:     docSafe && roundStrokeElement(n),
-		thin:      docSafe && thinStrokeElement(n, prec),
+	mode := pathMode{prec: prec, round: docSafe && roundStrokeElement(n), thin: docSafe && thinStrokeElement(n, prec)}
+	if !underFilter(n) {
+		mode.noops = docSafe && noopSafeElement(n)
+		mode.collinear = docSafe // markers were ruled out above
 	}
+	return mode
 }
 
 // thinStrokeWidth is the widest stroke, in units of the rounding
