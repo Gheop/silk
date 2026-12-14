@@ -60,21 +60,14 @@ func generatedID(id string) bool {
 		rest = rest[1:] // Layer_1
 	}
 	for {
-		j := 0
-		for j < len(rest) && rest[j] >= '0' && rest[j] <= '9' {
-			j++
+		j := strings.IndexAny(rest, "-_")
+		if j < 0 {
+			return allDigits(rest)
 		}
-		if j == 0 {
+		if !allDigits(rest[:j]) {
 			return false
 		}
-		rest = rest[j:]
-		if rest == "" {
-			return true
-		}
-		if rest[0] != '-' && rest[0] != '_' {
-			return false
-		}
-		rest = rest[1:]
+		rest = rest[j+1:]
 	}
 }
 
