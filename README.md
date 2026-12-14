@@ -445,6 +445,30 @@ MIT, see [LICENSE](LICENSE).
 
 ## Changelog
 
+### v0.18.0: Collinear runs fold under `use`, smaller code (2026-12-14)
+
+- Changed: a document with a `use` element now folds collinear path
+  segments when no marker can paint anywhere in it: no `marker` element,
+  no `marker` property, and no stylesheet, page CSS or animation that
+  could add one. Before, any `use` turned the fold off, because a `use`
+  can draw a path again under inherited markers. Stress corpus −2.2 MB
+  over 454 files; the 100-file corpus loses 5.6 KB over 2 files
+  (ALP_and_ONP_2PP_Graph.svg −6.8 %), and its totals stay at 56.9 % and
+  51.8 %.
+- Fixed: a path whose optimization finds no fixed point keeps every other
+  rewrite and drops only the collinear fold. Before, it kept the input
+  path data unchanged.
+- Changed: the code is 6 % smaller (9,050 → 8,492 lines without comments
+  or blank lines). The output is byte-identical over 17,275 files and
+  four option sets, and the speed is unchanged.
+- Testing: of the 454 changed stress files, none regresses under Chrome
+  or librsvg. Two fail the resvg gate on soft pixels only. The geometry
+  of both moves by at most 0.00035 user units. In one, resvg reacts to
+  removed zero-length segments, and the difference fades at 2048 px. In
+  the other, it reacts to the number of collinear vertices in thin
+  round-joined strokes, which a synthetic file with identical geometry
+  reproduces.
+
 ### v0.17.3: Fixes found by running librsvg over the stress corpus (2026-12-04)
 
 - Fixed: a gradient or pattern that points to another through `href`
