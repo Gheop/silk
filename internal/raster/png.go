@@ -9,6 +9,7 @@ import (
 	"hash/crc32"
 	"io"
 	"runtime"
+	"slices"
 	"sort"
 	"sync"
 )
@@ -100,27 +101,18 @@ func OptimizePNG(in []byte) (out []byte, ok bool) {
 	// An indexed form stores a quarter (RGBA) or a third (RGB) of the
 	// bytes, and wins whenever it exists: the truecolor trials would only
 	// cost time.
-	encs := []encoding{orig}
+	e := orig
 	if depth == 8 && (ctype == 2 || ctype == 6) {
 		if pal, ok := paletted(orig.raw, w, h, channels, trns); ok {
-			encs = []encoding{pal}
+			e = pal
 		}
 	}
 
-	// Rank every encoding and filtering at a fast level, then spend the
-	// slow, strong level on the winner only: the ranking rarely changes
-	// between levels, the cost does, tenfold.
-	type trial struct {
-		enc      int
-		strategy int
-		size     int
-	}
-	var trials []trial
-	for i, e := range encs {
-		for _, s := range strategies(e.ctype, e.depth) {
-			trials = append(trials, trial{enc: i, strategy: s})
-		}
-	}
+	// Rank every filtering at a fast level, then spend the slow, strong
+	// level on the winner only: the ranking rarely changes between levels,
+	// the cost does, tenfold.
+	strats := strategies(e.ctype, e.depth)
+	sizes := make([]int, len(strats))
 	// Small images run their trials in turn: each concurrent trial needs
 	// its own compressor, a megabyte of state.
 	workers := 1
@@ -129,24 +121,17 @@ func OptimizePNG(in []byte) (out []byte, ok bool) {
 	}
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, workers)
-	for i := range trials {
-		wg.Add(1)
+	for i, s := range strats {
 		sem <- struct{}{}
-		go func(t *trial) {
-			defer func() { <-sem; wg.Done() }()
-			e := encs[t.enc]
-			t.size = deflatedSize(refilter(e.raw, h, e.rowLen, e.bpp, t.strategy), 6)
-		}(&trials[i])
+		wg.Go(func() {
+			defer func() { <-sem }()
+			sizes[i] = deflatedSize(refilter(e.raw, h, e.rowLen, e.bpp, s), 6)
+		})
 	}
 	wg.Wait()
-	best := trials[0]
-	for _, t := range trials[1:] {
-		if t.size < best.size {
-			best = t
-		}
-	}
-	e := encs[best.enc]
-	filteredBest := refilter(e.raw, h, e.rowLen, e.bpp, best.strategy)
+	// The first smallest wins.
+	best := strats[slices.Index(sizes, slices.Min(sizes))]
+	filteredBest := refilter(e.raw, h, e.rowLen, e.bpp, best)
 	// The strongest level costs up to a second per few megabytes on
 	// repetitive rows; past strongLimit the fast level's result stands.
 	level := zlib.BestCompression
