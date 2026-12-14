@@ -273,11 +273,8 @@ func removableInert(n *dom.Node, refs *Refs, editorPrefixes map[string]bool) boo
 		// Inside <style>, comment nodes change what some CSS engines see:
 		// resvg discards the whole sheet when they are present, so removing
 		// them would activate rules the input never applied.
-		if n.Parent != nil && n.Parent.Kind == dom.KindElement &&
-			localName(n.Parent.Name) == "style" {
-			return false
-		}
-		return true
+		p := n.Parent
+		return p == nil || p.Kind != dom.KindElement || localName(p.Name) != "style"
 	case dom.KindDoctype:
 		// An internal subset can declare entities the document uses.
 		return !bytes.ContainsRune(n.Raw(), '[')
@@ -287,20 +284,16 @@ func removableInert(n *dom.Node, refs *Refs, editorPrefixes map[string]bool) boo
 			return false
 		}
 		raw := strings.ToLower(string(n.Raw()))
-		if !strings.Contains(raw, "encoding") {
-			return true
-		}
-		return strings.Contains(raw, "utf-8") || strings.Contains(raw, "us-ascii")
+		return !strings.Contains(raw, "encoding") ||
+			strings.Contains(raw, "utf-8") || strings.Contains(raw, "us-ascii")
 	case dom.KindText:
 		return insignificantWhitespace(n)
 	case dom.KindElement:
 		if underSwitch(n) {
 			return false
 		}
-		if localName(n.Name) == "metadata" {
-			return !subtreeReferenced(n, refs)
-		}
-		if i := strings.IndexByte(n.Name, ':'); i > 0 && editorPrefixes[n.Name[:i]] {
+		i := strings.IndexByte(n.Name, ':')
+		if localName(n.Name) == "metadata" || i > 0 && editorPrefixes[n.Name[:i]] {
 			return !subtreeReferenced(n, refs)
 		}
 	}
@@ -313,14 +306,9 @@ func removableInert(n *dom.Node, refs *Refs, editorPrefixes map[string]bool) boo
 func subtreeReferenced(n *dom.Node, refs *Refs) bool {
 	found := false
 	n.Walk(func(c *dom.Node) bool {
-		if c.Kind == dom.KindElement {
-			if id, ok := c.AttrValue("id"); ok && refs.ConcretelyUsedID(id) {
+		for _, attr := range [...]string{"id", "xml:id"} {
+			if id, ok := c.AttrValue(attr); ok && refs.ConcretelyUsedID(id) {
 				found = true
-				return false
-			}
-			if id, ok := c.AttrValue("xml:id"); ok && refs.ConcretelyUsedID(id) {
-				found = true
-				return false
 			}
 		}
 		return !found
@@ -588,16 +576,11 @@ func removeEmptyContainers(doc *dom.Node, refs *Refs) {
 }
 
 func emptyContainer(n *dom.Node, refs *Refs) bool {
-	if n.Kind != dom.KindElement || !emptiableContainers[localName(n.Name)] || len(n.Children) > 0 {
-		return false
-	}
-	if underSwitch(n) {
+	if n.Kind != dom.KindElement || !emptiableContainers[localName(n.Name)] ||
+		len(n.Children) > 0 || underSwitch(n) || refs.Dynamic() {
 		return false
 	}
 	if id, ok := n.AttrValue("id"); ok && refs.UsedID(id) {
-		return false
-	}
-	if refs.Dynamic() {
 		return false
 	}
 	// A filter can paint even over empty content (e.g. feFlood with an
