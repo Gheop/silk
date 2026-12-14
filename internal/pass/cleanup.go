@@ -390,10 +390,16 @@ var charDataFreeElements = func() map[string]bool {
 // could be using them (see below); a stylesheet does not matter.
 func removeRedundantNamespaces(doc *dom.Node, refs *Refs) {
 	used := map[string]bool{}
-	opaque := false
+	opaque, hasScript, hasSubset := false, false, false
 	doc.Walk(func(n *dom.Node) bool {
+		if n.Kind == dom.KindDoctype && bytes.ContainsRune(n.Raw(), '[') {
+			hasSubset = true
+		}
 		if n.Kind != dom.KindElement {
 			return true
+		}
+		if localName(n.Name) == "script" {
+			hasScript = true
 		}
 		if i := strings.IndexByte(n.Name, ':'); i > 0 {
 			used[n.Name[:i]] = true
@@ -418,16 +424,6 @@ func removeRedundantNamespaces(doc *dom.Node, refs *Refs) {
 	// (lookupNamespaceURI), so scripts keep declarations as they are. An
 	// internal DTD subset can define entities whose unexpanded text uses any
 	// prefix — usage this scan cannot see — so it keeps them all too.
-	hasScript, hasSubset := false, false
-	doc.Walk(func(n *dom.Node) bool {
-		if n.Kind == dom.KindElement && localName(n.Name) == "script" {
-			hasScript = true
-		}
-		if n.Kind == dom.KindDoctype && bytes.ContainsRune(n.Raw(), '[') {
-			hasSubset = true
-		}
-		return !(hasScript && hasSubset)
-	})
 	dropUnused := !opaque && !hasScript && !hasSubset
 	var walk func(n *dom.Node, scope map[string]string)
 	walk = func(n *dom.Node, scope map[string]string) {
