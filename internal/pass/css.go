@@ -233,25 +233,14 @@ func skipSpaceAndComments(css string, i, end int) int {
 func scanUntil(css string, i, end int, stops string) (int, bool) {
 	depth := 0
 	for i < end {
-		c := css[i]
-		switch {
-		case c == '"' || c == '\'':
-			j := skipString(css, i, end)
+		if j := skipOpaque(css, i, end); j != i {
 			if j < 0 {
 				return -1, false
 			}
 			i = j
 			continue
-		case c == '\\':
-			i += 2
-			continue
-		case c == '/' && i+1 < end && css[i+1] == '*':
-			j := strings.Index(css[i+2:end], "*/")
-			if j < 0 {
-				return -1, false
-			}
-			i += 2 + j + 2
-			continue
+		}
+		switch c := css[i]; {
 		case c == '(':
 			depth++
 		case c == ')':
@@ -269,28 +258,17 @@ func scanUntil(css string, i, end int, stops string) (int, bool) {
 func matchBrace(css string, open, end int) int {
 	depth := 0
 	for i := open; i < end; {
-		c := css[i]
-		switch {
-		case c == '"' || c == '\'':
-			j := skipString(css, i, end)
+		if j := skipOpaque(css, i, end); j != i {
 			if j < 0 {
 				return -1
 			}
 			i = j
 			continue
-		case c == '\\':
-			i += 2
-			continue
-		case c == '/' && i+1 < end && css[i+1] == '*':
-			j := strings.Index(css[i+2:end], "*/")
-			if j < 0 {
-				return -1
-			}
-			i += 2 + j + 2
-			continue
-		case c == '{':
+		}
+		switch css[i] {
+		case '{':
 			depth++
-		case c == '}':
+		case '}':
 			depth--
 			if depth == 0 {
 				return i
@@ -299,6 +277,24 @@ func matchBrace(css string, open, end int) int {
 		i++
 	}
 	return -1
+}
+
+// skipOpaque returns the index past the string, escape or comment that
+// starts at css[i], i when none does, or -1 when it does not end.
+func skipOpaque(css string, i, end int) int {
+	switch c := css[i]; {
+	case c == '"' || c == '\'':
+		return skipString(css, i, end)
+	case c == '\\':
+		return i + 2
+	case c == '/' && i+1 < end && css[i+1] == '*':
+		j := strings.Index(css[i+2:end], "*/")
+		if j < 0 {
+			return -1
+		}
+		return i + 2 + j + 2
+	}
+	return i
 }
 
 func skipString(css string, i, end int) int {
