@@ -398,16 +398,13 @@ func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int, inertLayout bool) {
 	// an attribute can carry.
 	var kept, moves []decl
 	for _, d := range decls {
-		if strings.HasPrefix(strings.ToLower(d.prop), "-inkscape-") {
+		if strings.HasPrefix(strings.ToLower(d.prop), "-inkscape-") ||
+			noText && textOnlyProps[d.prop] || inertLayout && inertLayoutProps[d.prop] {
 			// Inkscape's private properties (-inkscape-stroke,
 			// -inkscape-font-specification) only steer the editor, like
-			// the inkscape: attributes the cleanup drops.
-			continue
-		}
-		if noText && textOnlyProps[d.prop] {
-			continue
-		}
-		if inertLayout && inertLayoutProps[d.prop] {
+			// the inkscape: attributes the cleanup drops; text properties
+			// are dead on a shape that holds no text, and line layout on
+			// text that cannot wrap.
 			continue
 		}
 		if strings.Contains(d.val, "!") || strings.ContainsAny(d.val, `"'`) || d.prop != strings.ToLower(d.prop) {
