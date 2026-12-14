@@ -202,23 +202,33 @@ func removeUnreferencedDefs(doc *dom.Node, refs *Refs) {
 
 func sweepUnreferencedDefs(doc *dom.Node, refs *Refs) bool {
 	removed := false
+	unreferenced := func(c *dom.Node) bool {
+		return c.Kind == dom.KindElement && disposableDefs[localName(c.Name)] &&
+			!subtreeReferenced(c, refs)
+	}
 	doc.Walk(func(n *dom.Node) bool {
-		if n.Kind != dom.KindElement || localName(n.Name) != "defs" {
-			return true
+		if n.Kind == dom.KindElement && localName(n.Name) == "defs" && dropChildren(n, unreferenced) {
+			removed = true
 		}
-		kept := n.Children[:0]
-		for _, c := range n.Children {
-			if c.Kind == dom.KindElement && disposableDefs[localName(c.Name)] &&
-				!subtreeReferenced(c, refs) {
-				c.Parent = nil
-				removed = true
-				continue
-			}
-			kept = append(kept, c)
-		}
-		n.Children = kept
 		return true
 	})
+	return removed
+}
+
+// dropChildren detaches the children of n that drop selects, keeps the
+// others in order, and reports whether it removed any.
+func dropChildren(n *dom.Node, drop func(c *dom.Node) bool) bool {
+	removed := false
+	kept := n.Children[:0]
+	for _, c := range n.Children {
+		if drop(c) {
+			c.Parent = nil
+			removed = true
+			continue
+		}
+		kept = append(kept, c)
+	}
+	n.Children = kept
 	return removed
 }
 
@@ -251,20 +261,15 @@ func collectEditorPrefixes(doc *dom.Node) map[string]bool {
 }
 
 func removeInert(doc *dom.Node, refs *Refs, editorPrefixes map[string]bool) {
-	var walk func(n *dom.Node)
-	walk = func(n *dom.Node) {
-		kept := n.Children[:0]
-		for _, c := range n.Children {
-			if removableInert(c, refs, editorPrefixes) {
-				c.Parent = nil
-				continue
-			}
-			walk(c)
-			kept = append(kept, c)
+	var drop func(c *dom.Node) bool
+	drop = func(c *dom.Node) bool {
+		if removableInert(c, refs, editorPrefixes) {
+			return true
 		}
-		n.Children = kept
+		dropChildren(c, drop)
+		return false
 	}
-	walk(doc)
+	dropChildren(doc, drop)
 }
 
 func removableInert(n *dom.Node, refs *Refs, editorPrefixes map[string]bool) bool {
