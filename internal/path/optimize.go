@@ -170,10 +170,7 @@ func tolAt(prec int) float64 {
 	if prec < 0 {
 		return 0
 	}
-	if prec > 15 {
-		prec = 15
-	}
-	return 0.5 / pow10[prec]
+	return 0.5 / pow10[min(prec, 15)]
 }
 
 // cand is one candidate encoding of a command, with the consumer-visible
@@ -362,9 +359,7 @@ func withinChordTube(px, py, ax, ay, bx, by, tol float64) bool {
 	if t < 0 || t > 1 {
 		return false
 	}
-	if rel := 0.01 * math.Sqrt(l2); rel < tol {
-		tol = rel
-	}
+	tol = min(tol, 0.01*math.Sqrt(l2))
 	ex, ey := ax+t*dx-px, ay+t*dy-py
 	return ex*ex+ey*ey <= tol*tol
 }
