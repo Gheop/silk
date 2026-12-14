@@ -111,17 +111,15 @@ func Parse(d []byte) ([]Cmd, error) {
 					return nil, err
 				}
 			}
-			var v float64
 			var err error
 			if (op|0x20) == 'a' && (i == 3 || i == 4) {
-				v, err = s.flag()
+				args[i], err = s.flag()
 			} else {
-				v, err = s.number()
+				args[i], err = s.number()
 			}
 			if err != nil {
 				return nil, err
 			}
-			args[i] = v
 		}
 		out = append(out, Cmd{Op: op, Args: args})
 		implicit = nextImplicit(op)
