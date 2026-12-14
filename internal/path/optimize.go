@@ -1,9 +1,6 @@
 package path
 
-import (
-	"math"
-	"strings"
-)
+import "math"
 
 // Options controls path-data optimization.
 type Options struct {
@@ -101,21 +98,17 @@ func run(cs []Cmd, o Options, collect bool) ([]byte, []Cmd) {
 		vt.next(cs[0])
 	}
 	for i, c := range cs {
+		st.nextCmd, st.nextV = Cmd{}, inVec{}
+		if i+1 < len(cs) {
+			st.nextCmd, st.nextV = cs[i+1], vt.next(cs[i+1])
+		}
+		nl := st.nextCmd.Op | 0x20
 		// Removing or re-basing the command before a smooth curve would
 		// change that curve's reflected control point.
-		st.nextRefl = i+1 < len(cs) && isSmooth(cs[i+1].Op)
-		st.nextClose = i+1 < len(cs) && (cs[i+1].Op|0x20) == 'z'
-		st.nextLine = i+1 < len(cs) && strings.IndexByte("lhv", cs[i+1].Op|0x20) >= 0
-		st.nextMove = i+1 == len(cs) || cs[i+1].Op|0x20 == 'm'
-		st.nextCmd = Cmd{}
-		if i+1 < len(cs) {
-			st.nextCmd = cs[i+1]
-		}
-		st.nextVX, st.nextVY, st.nextVOK = 0, 0, false
-		if i+1 < len(cs) {
-			v := vt.next(cs[i+1])
-			st.nextVX, st.nextVY, st.nextVOK = v.x, v.y, v.ok
-		}
+		st.nextRefl = nl == 's' || nl == 't'
+		st.nextClose = nl == 'z'
+		st.nextLine = nl == 'l' || nl == 'h' || nl == 'v'
+		st.nextMove = st.nextCmd.Op == 0 || nl == 'm'
 		st.command(c)
 	}
 	if st.pending && !o.RemoveNoops {
@@ -173,11 +166,6 @@ func (t *vecTracker) next(c Cmd) inVec {
 	return out
 }
 
-func isSmooth(op byte) bool {
-	l := op | 0x20
-	return l == 's' || l == 't'
-}
-
 func tolAt(prec int) float64 {
 	if prec < 0 {
 		return 0
@@ -220,8 +208,7 @@ type state struct {
 
 	prevCubic, prevQuad bool
 
-	nextVX, nextVY float64 // exact incoming vector of the next command
-	nextVOK        bool
+	nextV inVec // exact incoming vector of the next command
 
 	pending    bool // moveto buffered until its subpath proves non-empty
 	px, py     float64
@@ -698,13 +685,13 @@ func (et endpoint) withMin(lp int) int {
 // the residual's direction error is under a degree, which no join, marker
 // or dash renders at the tolerances the gate measures.
 func (st *state) lookaheadPrec() int {
-	if !st.nextVOK || st.o.RemoveNoops || st.o.RoundStroke && st.nextLine {
+	if !st.nextV.ok || st.o.RemoveNoops || st.o.RoundStroke && st.nextLine {
 		return -1
 	}
-	if m := max(math.Abs(st.nextVX), math.Abs(st.nextVY)); m == 0 || m >= 0.05 {
+	if m := max(math.Abs(st.nextV.x), math.Abs(st.nextV.y)); m == 0 || m >= 0.05 {
 		return -1
 	}
-	return st.strokePrec(st.nextVX, st.nextVY)
+	return st.strokePrec(st.nextV.x, st.nextV.y)
 }
 
 func (st *state) endpointFor(x, y float64) endpoint {
