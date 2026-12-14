@@ -510,18 +510,20 @@ func declsLen(decls []decl) int {
 // hasColorAttr reports whether any element carries a color attribute: the
 // only case where the color analysis has anything to remove.
 func hasColorAttr(doc *dom.Node) bool {
+	return anyElement(doc, func(n *dom.Node) bool {
+		if n.HasAttr("color") {
+			return true
+		}
+		v, ok := n.AttrValue("style")
+		return ok && strings.Contains(strings.ToLower(v), "color") // may move out of the style into an attribute
+	})
+}
+
+// anyElement reports whether pred holds for an element of doc.
+func anyElement(doc *dom.Node, pred func(*dom.Node) bool) bool {
 	found := false
 	doc.Walk(func(n *dom.Node) bool {
-		if found {
-			return false
-		}
-		if n.Kind == dom.KindElement {
-			if n.HasAttr("color") {
-				found = true
-			} else if v, ok := n.AttrValue("style"); ok && strings.Contains(strings.ToLower(v), "color") {
-				found = true // may move out of the style into an attribute
-			}
-		}
+		found = found || n.Kind == dom.KindElement && pred(n)
 		return !found
 	})
 	return found
@@ -622,26 +624,19 @@ var inertLayoutProps = map[string]bool{
 // (white-space: pre and its kin break lines at line feeds), HTML in a
 // foreignObject, or Inkscape's flowed text.
 func wrapsText(doc *dom.Node) bool {
-	found := false
-	doc.Walk(func(n *dom.Node) bool {
-		if found || n.Kind != dom.KindElement {
-			return !found
-		}
+	return anyElement(doc, func(n *dom.Node) bool {
 		if ln := localName(n.Name); ln == "foreignObject" || ln == "flowRoot" {
-			found = true
-			return false
+			return true
 		}
 		for _, a := range n.Attrs {
 			v, ok := a.Value()
 			if a.Name == "inline-size" || a.Name == "shape-inside" || a.Name == "white-space" ||
 				(a.Name == "style" && (!ok || strings.Contains(v, "inline-size") || strings.Contains(v, "shape-inside") || strings.Contains(v, "white-space"))) {
-				found = true
-				return false
+				return true
 			}
 		}
-		return true
+		return false
 	})
-	return found
 }
 
 // textlessShape reports whether n is a basic shape or path with no
