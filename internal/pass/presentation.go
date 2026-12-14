@@ -909,24 +909,19 @@ func parseColor(s string) (uint32, bool) {
 	if rgb, ok := namedColors[s]; ok {
 		return rgb, true
 	}
-	if strings.HasPrefix(s, "#") {
-		h := s[1:]
-		switch len(h) {
-		case 3:
-			v, err := strconv.ParseUint(h, 16, 32)
-			if err != nil {
-				return 0, false
-			}
+	if h, ok := strings.CutPrefix(s, "#"); ok {
+		if len(h) != 3 && len(h) != 6 {
+			return 0, false
+		}
+		v, err := strconv.ParseUint(h, 16, 32)
+		if err != nil {
+			return 0, false
+		}
+		if len(h) == 3 {
 			r, g, b := (v>>8)&0xf, (v>>4)&0xf, v&0xf
 			return uint32(r<<20 | r<<16 | g<<12 | g<<8 | b<<4 | b), true
-		case 6:
-			v, err := strconv.ParseUint(h, 16, 32)
-			if err != nil {
-				return 0, false
-			}
-			return uint32(v), true
 		}
-		return 0, false
+		return uint32(v), true
 	}
 	if strings.HasPrefix(s, "rgb(") && strings.HasSuffix(s, ")") {
 		parts := strings.Split(s[4:len(s)-1], ",")
