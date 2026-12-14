@@ -49,6 +49,13 @@ func shapeNum(n *dom.Node, name string) (float64, bool) {
 	return f, err == nil
 }
 
+// shapeSize reads the width and height attributes, which must both be set.
+func shapeSize(n *dom.Node) (w, h float64, ok bool) {
+	w, okW := shapeNum(n, "width")
+	h, okH := shapeNum(n, "height")
+	return w, h, okW && okH && n.HasAttr("width") && n.HasAttr("height")
+}
+
 func becomePath(n *dom.Node, d []byte, drop ...string) {
 	for _, name := range drop {
 		n.RemoveAttr(name)
@@ -89,10 +96,8 @@ func convertRect(n *dom.Node, refs *Refs) {
 	}
 	x, ok1 := shapeNum(n, "x")
 	y, ok2 := shapeNum(n, "y")
-	w, ok3 := shapeNum(n, "width")
-	h, ok4 := shapeNum(n, "height")
-	if !ok1 || !ok2 || !ok3 || !ok4 ||
-		!n.HasAttr("width") || !n.HasAttr("height") || w <= 0 || h <= 0 {
+	w, h, ok3 := shapeSize(n)
+	if !ok1 || !ok2 || !ok3 || w <= 0 || h <= 0 {
 		return
 	}
 	d := append([]byte("M"), path.AppendNumberList(nil, []float64{x, y}, -1)...)

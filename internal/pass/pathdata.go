@@ -374,24 +374,28 @@ func rootSpan(root *dom.Node) float64 {
 	if root == nil || localName(root.Name) != "svg" {
 		return 0
 	}
-	if vb, ok := root.AttrValue("viewBox"); ok {
-		f := strings.FieldsFunc(strings.TrimSpace(vb), func(r rune) bool { return r == ' ' || r == ',' || r == '\t' || r == '\n' })
-		if len(f) != 4 {
-			return 0
-		}
-		w, err1 := strconv.ParseFloat(f[2], 64)
-		h, err2 := strconv.ParseFloat(f[3], 64)
-		if err1 != nil || err2 != nil || math.IsNaN(w+h) {
-			return 0
-		}
-		return max(math.Abs(w), math.Abs(h))
+	var w, h float64
+	var ok bool
+	if vb, vok := root.AttrValue("viewBox"); vok {
+		w, h, ok = viewBoxSize(vb)
+	} else {
+		w, h, ok = shapeSize(root)
 	}
-	w, ok1 := shapeNum(root, "width")
-	h, ok2 := shapeNum(root, "height")
-	if !ok1 || !ok2 || !root.HasAttr("width") || !root.HasAttr("height") || math.IsNaN(w+h) {
+	if !ok || math.IsNaN(w+h) {
 		return 0
 	}
 	return max(math.Abs(w), math.Abs(h))
+}
+
+// viewBoxSize returns the width and height of a viewBox value.
+func viewBoxSize(vb string) (w, h float64, ok bool) {
+	f := strings.FieldsFunc(strings.TrimSpace(vb), func(r rune) bool { return r == ' ' || r == ',' || r == '\t' || r == '\n' })
+	if len(f) != 4 {
+		return 0, 0, false
+	}
+	w, err1 := strconv.ParseFloat(f[2], 64)
+	h, err2 := strconv.ParseFloat(f[3], 64)
+	return w, h, err1 == nil && err2 == nil
 }
 
 // dashBump returns the extra decimals a dashed path needs. A dash pattern
@@ -726,18 +730,12 @@ func viewportScale(e *dom.Node) (float64, bool) {
 	if !ok {
 		return 0, false
 	}
-	f := strings.FieldsFunc(strings.TrimSpace(vb), func(r rune) bool { return r == ' ' || r == ',' || r == '\t' || r == '\n' })
-	if len(f) != 4 {
+	vw, vh, ok := viewBoxSize(vb)
+	if !ok || vw <= 0 || vh <= 0 {
 		return 0, false
 	}
-	vw, err1 := strconv.ParseFloat(f[2], 64)
-	vh, err2 := strconv.ParseFloat(f[3], 64)
-	if err1 != nil || err2 != nil || vw <= 0 || vh <= 0 {
-		return 0, false
-	}
-	w, ok1 := shapeNum(e, "width")
-	h, ok2 := shapeNum(e, "height")
-	if !ok1 || !ok2 || !e.HasAttr("width") || !e.HasAttr("height") || w <= 0 || h <= 0 {
+	w, h, ok := shapeSize(e)
+	if !ok || w <= 0 || h <= 0 {
 		return 0, false
 	}
 	return max(w/vw, h/vh), true
