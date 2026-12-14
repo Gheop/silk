@@ -96,7 +96,18 @@ func lookPath(env string, names ...string) string {
 type Renderer func(dir, name string, svg []byte) (*image.NRGBA, error)
 
 // Resvg renders with the resvg command.
-func Resvg(dir, name string, svg []byte) (*image.NRGBA, error) { return render(dir, name, svg) }
+func Resvg(dir, name string, svg []byte) (*image.NRGBA, error) {
+	in := filepath.Join(dir, name+".svg")
+	out := filepath.Join(dir, name+".png")
+	if err := os.WriteFile(in, svg, 0o600); err != nil {
+		return nil, err
+	}
+	cmd := exec.Command("resvg", "--width", fmt.Sprint(renderWidth), in, out)
+	if msg, err := cmd.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("resvg: %v: %s", err, msg)
+	}
+	return readPNG(out)
+}
 
 // ChromePath returns a headless-capable Chrome or Chromium binary, or ""
 // when none is available. SILK_CHROME overrides the lookup.
@@ -271,19 +282,6 @@ func nearbyMatch(src, dst *image.NRGBA, w, h, i int) bool {
 		}
 	}
 	return false
-}
-
-func render(dir, name string, svg []byte) (*image.NRGBA, error) {
-	in := filepath.Join(dir, name+".svg")
-	out := filepath.Join(dir, name+".png")
-	if err := os.WriteFile(in, svg, 0o600); err != nil {
-		return nil, err
-	}
-	cmd := exec.Command("resvg", "--width", fmt.Sprint(renderWidth), in, out)
-	if msg, err := cmd.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("resvg: %v: %s", err, msg)
-	}
-	return readPNG(out)
 }
 
 func readPNG(out string) (*image.NRGBA, error) {
