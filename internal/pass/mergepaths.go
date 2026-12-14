@@ -122,11 +122,8 @@ func (m *merger) canMerge(a, b *dom.Node, acc *mergeAcc) (bool, *mergeAcc, strin
 		acc = &mergeAcc{box: box, pieces: []mergePiece{{d: da, mode: modeA, box: box}}}
 	}
 	bb, okBB := m.cache.emittedBBox(db, modeB)
-	if !okBB {
-		return false, nil, ""
-	}
 	pb := mergePiece{d: db, mode: modeB, box: bb}
-	if !m.apart(acc, &pb, inflate) {
+	if !okBB || !m.apart(acc, &pb, inflate) {
 		return false, nil, ""
 	}
 	// The pieces are joined as the path pass wrote them: the merged path,
