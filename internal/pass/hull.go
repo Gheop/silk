@@ -52,16 +52,10 @@ func convexHull(pts []point) hull {
 		h.box.maxY = max(h.box.maxY, p.y)
 	}
 	slices.SortFunc(pts, func(a, b point) int {
-		if a.x != b.x {
-			if a.x < b.x {
-				return -1
-			}
-			return 1
-		}
-		if a.y < b.y {
+		switch {
+		case a.x < b.x || a.x == b.x && a.y < b.y:
 			return -1
-		}
-		if a.y > b.y {
+		case a.x > b.x || a.x == b.x && a.y > b.y:
 			return 1
 		}
 		return 0
