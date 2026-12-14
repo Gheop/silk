@@ -109,15 +109,11 @@ var cssAttrPattern = regexp.MustCompile(`\[\s*([-\w*]*)(\|[-\w]+)?`)
 func Analyze(doc *dom.Node) *Refs {
 	r := &Refs{ids: map[string]bool{}}
 	doc.Walk(func(n *dom.Node) bool {
-		switch n.Kind {
-		case dom.KindProcInst:
-			if n.Name == "xml-stylesheet" {
-				r.HasStylesheet = true
-				r.idSelectors = true
-			}
-			return true
-		case dom.KindElement:
-		default:
+		if n.Kind == dom.KindProcInst && n.Name == "xml-stylesheet" {
+			r.HasStylesheet = true
+			r.idSelectors = true
+		}
+		if n.Kind != dom.KindElement {
 			return true
 		}
 		switch localName(n.Name) {
