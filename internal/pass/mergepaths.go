@@ -30,10 +30,9 @@ func MergePaths(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
 	}
 	m.prepareHulls(doc)
 	doc.Walk(func(n *dom.Node) bool {
-		if n.Kind != dom.KindElement {
-			return true
+		if n.Kind == dom.KindElement {
+			m.mergeChildren(n)
 		}
-		m.mergeChildren(n)
 		return true
 	})
 	// The merged data was born after PrewarmPaths: optimize it on all
@@ -51,7 +50,7 @@ type merger struct {
 }
 
 func (m *merger) mergeChildren(parent *dom.Node) {
-	if parent.Kind == dom.KindElement && localName(parent.Name) == "switch" {
+	if localName(parent.Name) == "switch" {
 		return
 	}
 	// A paint server inherited from an ancestor resolves against each
@@ -391,7 +390,7 @@ func sameAttrsExceptD(a, b *dom.Node) bool {
 		countA++
 		va, okA := a.Attrs[i].Value()
 		vb, okB := b.AttrValue(name)
-		if !okA || !okB || va != vb || !b.HasAttr(name) || blockedAttr(name, va) {
+		if !okA || !okB || va != vb || blockedAttr(name, va) {
 			return false
 		}
 	}
@@ -457,12 +456,8 @@ func strokeInfo(n *dom.Node) (stroked bool, width float64, ok bool) {
 			if !sok || (st.stroke && !strokeSeen && !st.none) {
 				return false, 0, false
 			}
-			if st.stroke && !strokeSeen {
-				strokeSeen = true
-			}
-			if st.width && !widthSeen {
-				widthSeen = true
-			}
+			strokeSeen = strokeSeen || st.stroke
+			widthSeen = widthSeen || st.width
 			styleProps = styleProps || st.props
 		}
 		for i := range e.Attrs {
