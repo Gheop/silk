@@ -85,18 +85,8 @@ var pow10 = [16]float64{1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e
 // mirrors formatNumber arithmetically: the shortest round-trip formatting of
 // the rounded value parses back to exactly that value.
 func quantize(v float64, prec int) float64 {
-	if prec < 0 || prec > 15 {
-		return v
-	}
-	p := pow10[prec]
-	r := math.Round(v*p) / p
-	if math.IsInf(r, 0) || math.IsNaN(r) {
-		return v
-	}
-	if r == 0 {
-		return 0 // formatNumber emits "0" for negative zero too
-	}
-	return r
+	q, _ := roundOnce(v, prec)
+	return q
 }
 
 // numShape describes the exact text formatNumber will emit for v at prec,
