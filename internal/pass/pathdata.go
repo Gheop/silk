@@ -546,13 +546,10 @@ func underSwitch(n *dom.Node) bool {
 func noopSafeDoc(doc *dom.Node) bool {
 	safe := true
 	doc.Walk(func(n *dom.Node) bool {
-		switch {
-		case n.Kind == dom.KindElement && localName(n.Name) == "style",
-			n.Kind == dom.KindElement && localName(n.Name) == "use",
-			n.Kind == dom.KindElement && animationElements[localName(n.Name)],
-			n.Kind == dom.KindProcInst && n.Name == "xml-stylesheet":
+		name := localName(n.Name)
+		if n.Kind == dom.KindElement && (name == "style" || name == "use" || animationElements[name]) ||
+			n.Kind == dom.KindProcInst && n.Name == "xml-stylesheet" {
 			safe = false
-			return false
 		}
 		return safe
 	})
