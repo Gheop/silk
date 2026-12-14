@@ -76,12 +76,20 @@ func (r Result) String() string {
 }
 
 // ResvgPath returns the resvg binary path, or "" when unavailable.
-func ResvgPath() string {
-	p, err := exec.LookPath("resvg")
-	if err != nil {
-		return ""
+func ResvgPath() string { return lookPath("", "resvg") }
+
+// lookPath returns the binary named by the environment variable env when it
+// is set, else the first of names found on PATH, else "".
+func lookPath(env string, names ...string) string {
+	if p := os.Getenv(env); p != "" {
+		return p
 	}
-	return p
+	for _, name := range names {
+		if p, err := exec.LookPath(name); err == nil {
+			return p
+		}
+	}
+	return ""
 }
 
 // A Renderer rasterizes svg into dir under the given base name.
@@ -93,15 +101,7 @@ func Resvg(dir, name string, svg []byte) (*image.NRGBA, error) { return render(d
 // ChromePath returns a headless-capable Chrome or Chromium binary, or ""
 // when none is available. SILK_CHROME overrides the lookup.
 func ChromePath() string {
-	if p := os.Getenv("SILK_CHROME"); p != "" {
-		return p
-	}
-	for _, name := range []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser"} {
-		if p, err := exec.LookPath(name); err == nil {
-			return p
-		}
-	}
-	return ""
+	return lookPath("SILK_CHROME", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
 }
 
 // Chrome renders with a headless Chrome: the document is shown through an
@@ -151,16 +151,7 @@ var chromeSlots = make(chan struct{}, 2)
 
 // LibrsvgPath returns librsvg's rsvg-convert binary, or "" when none is
 // available. SILK_RSVG overrides the lookup.
-func LibrsvgPath() string {
-	if p := os.Getenv("SILK_RSVG"); p != "" {
-		return p
-	}
-	p, err := exec.LookPath("rsvg-convert")
-	if err != nil {
-		return ""
-	}
-	return p
-}
+func LibrsvgPath() string { return lookPath("SILK_RSVG", "rsvg-convert") }
 
 // Librsvg renders with librsvg's rsvg-convert at the same width as resvg.
 func Librsvg(dir, name string, svg []byte) (*image.NRGBA, error) {
