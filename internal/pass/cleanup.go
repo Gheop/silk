@@ -2,6 +2,8 @@ package pass
 
 import (
 	"bytes"
+	"maps"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -248,11 +250,8 @@ func collectEditorPrefixes(doc *dom.Node) map[string]bool {
 			if !ok {
 				continue
 			}
-			for _, uri := range editorNamespaceURIs {
-				if strings.Contains(v, uri) {
-					prefixes[a.Name[len("xmlns:"):]] = true
-					break
-				}
+			if slices.ContainsFunc(editorNamespaceURIs, func(uri string) bool { return strings.Contains(v, uri) }) {
+				prefixes[a.Name[len("xmlns:"):]] = true
 			}
 		}
 		return true
@@ -438,9 +437,7 @@ func removeRedundantNamespaces(doc *dom.Node, refs *Refs) {
 			bind := func(prefix, uri string) {
 				if !copied {
 					m := make(map[string]string, len(next)+1)
-					for k, v := range next {
-						m[k] = v
-					}
+					maps.Copy(m, next)
 					next, copied = m, true
 				}
 				next[prefix] = uri
