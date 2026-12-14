@@ -1050,31 +1050,28 @@ func (st *state) cubicTo(c1x, c1y, c2x, c2y, x, y float64, isSmoothIn bool) {
 	}
 	c1relX, c1relY, c1absX, c1absY := c1x-st.ecx, c1y-st.ecy, c1x, c1y
 	var c1Start, c1End, c1Zero bool
-	c1Of := byte(0)
-	if !isSmoothIn {
-		c1Of = handleOf(c1x, c1y)
-	}
-	if isSmoothIn {
+	switch c1Of := handleOf(c1x, c1y); {
+	case isSmoothIn:
 		rx, ry := st.reflC()
 		c1Start = rx == st.ecx && ry == st.ecy
 		c1Zero = c1Start
-	} else if c1Of == 's' {
+	case c1Of == 's':
 		c1Start = true
 		c1relX, c1relY = c1x-st.cx, c1y-st.cy
 		c1absX, c1absY = st.ecx+c1relX, st.ecy+c1relY
 		c1Zero = c1relX == 0 && c1relY == 0
-	} else if c1Of == 'e' {
+	case c1Of == 'e':
 		c1End = true
 		c1absX, c1absY = et.x+(c1x-x), et.y+(c1y-y)
 		c1relX, c1relY = c1absX-st.ecx, c1absY-st.ecy
 	}
 	c2relX, c2relY, c2absX, c2absY := c2x-st.ecx, c2y-st.ecy, c2x, c2y
 	var c2Zero bool
-	c2Of := handleOf(c2x, c2y)
-	if c2Of == 'e' {
+	switch handleOf(c2x, c2y) {
+	case 'e':
 		c2absX, c2absY = et.x+(c2x-x), et.y+(c2y-y)
 		c2relX, c2relY = c2absX-st.ecx, c2absY-st.ecy
-	} else if c2Of == 's' {
+	case 's':
 		// A second control on the START anchor carries the outgoing tangent
 		// of a doubly degenerate curve; keeping its absolute position while
 		// the anchor rounds would leave it BEHIND the new anchor and flip
