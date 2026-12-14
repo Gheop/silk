@@ -132,20 +132,6 @@ func TestRemoveAttrAndChild(t *testing.T) {
 	}
 }
 
-func TestReplaceWithChildren(t *testing.T) {
-	doc, err := Parse([]byte(`<svg><g><path d="M0 0"/><rect/></g></svg>`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	g := doc.Children[0].Children[0]
-	g.ReplaceWithChildren()
-	got := string(Serialize(doc))
-	want := `<svg><path d="M0 0"/><rect/></svg>`
-	if got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
-}
-
 func TestDepthLimit(t *testing.T) {
 	var b bytes.Buffer
 	for range 20000 {

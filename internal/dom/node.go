@@ -168,28 +168,6 @@ func (n *Node) RemoveChild(c *Node) {
 	}
 }
 
-// ReplaceWithChildren splices n's children into its parent in n's place,
-// dropping n's own tags. Used to unwrap groups.
-func (n *Node) ReplaceWithChildren() {
-	p := n.Parent
-	if p == nil {
-		return
-	}
-	for i, ch := range p.Children {
-		if ch == n {
-			rest := append([]*Node(nil), p.Children[i+1:]...)
-			p.Children = append(p.Children[:i], n.Children...)
-			p.Children = append(p.Children, rest...)
-			for _, c := range n.Children {
-				c.Parent = p
-			}
-			n.Parent = nil
-			n.Children = nil
-			return
-		}
-	}
-}
-
 // CanonicalizeStartTag re-serializes the start tag with single-space
 // attribute separation when the original spelling wastes bytes (editor
 // indentation inside tags). Inter-attribute whitespace is not significant in
