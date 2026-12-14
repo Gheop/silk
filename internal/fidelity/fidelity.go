@@ -214,24 +214,18 @@ func pixDiff(src, dst []uint8) int {
 	aa, ab := int(src[3]), int(dst[3])
 	dAlpha := 255 * (aa - ab)
 	m := 0
-	for c := 0; c < 3; c++ {
+	for c := range 3 {
 		d := int(src[c])*aa - int(dst[c])*ab // over black, ×255
-		if dw := d - dAlpha; dw < 0 {        // over white, ×255
-			dw = -dw
-			if dw > m {
-				m = dw
-			}
-		} else if dw > m {
-			m = dw
-		}
-		if d < 0 {
-			d = -d
-		}
-		if d > m {
-			m = d
-		}
+		m = max(m, abs(d), abs(d-dAlpha))    // d-dAlpha: over white, ×255
 	}
 	return m / 255
+}
+
+func abs(x int) int {
+	if x < 0 {
+		return -x
+	}
+	return x
 }
 
 func diffImages(a, b *image.NRGBA) Result {
@@ -239,9 +233,7 @@ func diffImages(a, b *image.NRGBA) Result {
 	res := Result{TotalPixels: w * h}
 	for i := 0; i < len(a.Pix); i += 4 {
 		m := pixDiff(a.Pix[i:i+4], b.Pix[i:i+4])
-		if m > res.MaxDiff {
-			res.MaxDiff = m
-		}
+		res.MaxDiff = max(res.MaxDiff, m)
 		if m > softDiff {
 			res.BadPixels++
 		}
@@ -269,12 +261,8 @@ func edgeShift(a, b *image.NRGBA, w, h, i int) bool {
 func nearbyMatch(src, dst *image.NRGBA, w, h, i int) bool {
 	p := i / 4
 	x, y := p%w, p/w
-	for dy := -1; dy <= 1; dy++ {
-		for dx := -1; dx <= 1; dx++ {
-			nx, ny := x+dx, y+dy
-			if nx < 0 || ny < 0 || nx >= w || ny >= h {
-				continue
-			}
+	for ny := max(y-1, 0); ny <= min(y+1, h-1); ny++ {
+		for nx := max(x-1, 0); nx <= min(x+1, w-1); nx++ {
 			j := (ny*w + nx) * 4
 			if pixDiff(src.Pix[i:i+4], dst.Pix[j:j+4]) <= softDiff {
 				return true
