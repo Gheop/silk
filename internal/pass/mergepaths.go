@@ -456,27 +456,20 @@ func strokeInfo(n *dom.Node) (stroked bool, width float64, ok bool) {
 		for i := range e.Attrs {
 			a := &e.Attrs[i]
 			v, vok := a.Value()
-			switch a.Name {
-			case "stroke":
-				if !strokeSeen {
-					if !vok {
-						return false, 0, false
-					}
-					strokeSeen = true
-					stroked = strings.TrimSpace(v) != "none"
+			switch {
+			case a.Name == "stroke" && !strokeSeen:
+				if !vok {
+					return false, 0, false
 				}
-			case "stroke-width":
-				if !widthSeen {
-					if !vok {
-						return false, 0, false
-					}
-					f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-					if err != nil || f < 0 {
-						return false, 0, false
-					}
-					widthSeen = true
-					width = f
+				strokeSeen = true
+				stroked = strings.TrimSpace(v) != "none"
+			case a.Name == "stroke-width" && !widthSeen:
+				f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+				if !vok || err != nil || f < 0 {
+					return false, 0, false
 				}
+				widthSeen = true
+				width = f
 			}
 		}
 	}
