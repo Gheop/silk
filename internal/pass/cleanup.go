@@ -93,18 +93,15 @@ func dropRedundantXMLSpace(doc *dom.Node) {
 			case !ok:
 				cur = true // opaque value: assume preserve
 			case v == "default":
-				if preserve {
-					cur = false
-				} else {
+				cur = false
+				if !preserve {
 					n.RemoveAttr("xml:space")
 				}
 			case v == "preserve":
 				cur = true
-				if preserve {
+				if preserve || plainCharData(n) {
 					n.RemoveAttr("xml:space")
-				} else if plainCharData(n) {
-					n.RemoveAttr("xml:space")
-					cur = false
+					cur = preserve
 				}
 			}
 		}
@@ -349,10 +346,10 @@ func insignificantWhitespace(n *dom.Node) bool {
 		if textishElements[localName(e.Name)] {
 			return false
 		}
-		if v, ok := e.AttrValue("xml:space"); ok && v == "preserve" {
+		// Any xml:space value counts, "default" and opaque ones included:
+		// the stricter test below decides.
+		if e.HasAttr("xml:space") {
 			preserve = true
-		} else if e.HasAttr("xml:space") {
-			preserve = true // opaque value: assume preserve
 		}
 	}
 	if !preserve {
