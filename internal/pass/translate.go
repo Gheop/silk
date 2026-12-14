@@ -43,8 +43,7 @@ func FoldTranslates(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
 			return
 		}
 		translatePath(cs, f.dx, f.dy)
-		f.after = f.before
-		f.after.d = string(path.Serialize(nil, cs, -1))
+		f.after = pathCacheKey{string(path.Serialize(nil, cs, -1)), f.before.pathMode}
 		f.shifted = true
 		cache.optimize(f.after.d, f.after.pathMode)
 	})
