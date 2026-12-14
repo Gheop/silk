@@ -517,10 +517,7 @@ func controlBBox(cs []path.Cmd) (bbox, bool) {
 		bb.maxX = max(bb.maxX, x)
 		bb.maxY = max(bb.maxY, y)
 	}, func() {})
-	if math.IsInf(bb.minX, 1) {
-		return bb, false
-	}
-	return bb, true
+	return bb, !math.IsInf(bb.minX, 1)
 }
 
 // splitDepth is how many times walkControlPoints halves a curve before
@@ -650,7 +647,7 @@ func arcCenter(x0, y0, rx, ry, rotDeg float64, large, sweep bool, x, y float64) 
 func walkControlPoints(cs []path.Cmd, add func(x, y float64), subpath func()) {
 	var cx, cy, sx, sy float64
 	var c2x, c2y, qcx, qcy float64
-	prevC, prevQ := false, false
+	var prev byte // the previous command, lowercase: smooth curves reflect its control
 	for _, c := range cs {
 		rel := c.Op >= 'a'
 		ax := func(v float64) float64 {
@@ -665,8 +662,8 @@ func walkControlPoints(cs []path.Cmd, add func(x, y float64), subpath func()) {
 			}
 			return v
 		}
-		wasC, wasQ := false, false
-		switch c.Op | 0x20 {
+		op := c.Op | 0x20
+		switch op {
 		case 'm':
 			subpath()
 			cx, cy = ax(c.Args[0]), ay(c.Args[1])
@@ -681,45 +678,32 @@ func walkControlPoints(cs []path.Cmd, add func(x, y float64), subpath func()) {
 			cx = ax(c.Args[0])
 			add(cx, cy)
 		case 'v':
-			if rel {
-				cy += c.Args[0]
-			} else {
-				cy = c.Args[0]
-			}
+			cy = ay(c.Args[0])
 			add(cx, cy)
-		case 'c':
-			c1x, c1y := ax(c.Args[0]), ay(c.Args[1])
-			c2x, c2y = ax(c.Args[2]), ay(c.Args[3])
-			x, y := ax(c.Args[4]), ay(c.Args[5])
-			addCubic(add, cx, cy, c1x, c1y, c2x, c2y, x, y, splitDepth)
-			cx, cy = x, y
-			wasC = true
-		case 's':
+		case 'c', 's':
+			a := c.Args
 			c1x, c1y := cx, cy
-			if prevC {
+			if op == 'c' {
+				c1x, c1y, a = ax(a[0]), ay(a[1]), a[2:]
+			} else if prev == 'c' || prev == 's' {
 				c1x, c1y = 2*cx-c2x, 2*cy-c2y
 			}
-			c2x, c2y = ax(c.Args[0]), ay(c.Args[1])
-			x, y := ax(c.Args[2]), ay(c.Args[3])
+			c2x, c2y = ax(a[0]), ay(a[1])
+			x, y := ax(a[2]), ay(a[3])
 			addCubic(add, cx, cy, c1x, c1y, c2x, c2y, x, y, splitDepth)
 			cx, cy = x, y
-			wasC = true
-		case 'q':
-			qcx, qcy = ax(c.Args[0]), ay(c.Args[1])
-			x, y := ax(c.Args[2]), ay(c.Args[3])
-			addQuad(add, cx, cy, qcx, qcy, x, y, splitDepth)
-			cx, cy = x, y
-			wasQ = true
-		case 't':
-			if prevQ {
+		case 'q', 't':
+			a := c.Args
+			if op == 'q' {
+				qcx, qcy, a = ax(a[0]), ay(a[1]), a[2:]
+			} else if prev == 'q' || prev == 't' {
 				qcx, qcy = 2*cx-qcx, 2*cy-qcy
 			} else {
 				qcx, qcy = cx, cy
 			}
-			x, y := ax(c.Args[0]), ay(c.Args[1])
+			x, y := ax(a[0]), ay(a[1])
 			addQuad(add, cx, cy, qcx, qcy, x, y, splitDepth)
 			cx, cy = x, y
-			wasQ = true
 		case 'a':
 			x, y := ax(c.Args[5]), ay(c.Args[6])
 			if !addArc(add, cx, cy, c.Args[0], c.Args[1], c.Args[2], c.Args[3] != 0, c.Args[4] != 0, x, y) {
@@ -732,6 +716,6 @@ func walkControlPoints(cs []path.Cmd, add func(x, y float64), subpath func()) {
 			}
 			cx, cy = x, y
 		}
-		prevC, prevQ = wasC, wasQ
+		prev = op
 	}
 }
