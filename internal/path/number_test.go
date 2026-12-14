@@ -29,9 +29,9 @@ func TestFormatNumberExact(t *testing.T) {
 		{1.25e-7, "1.25e-7"},
 	}
 	for _, tc := range cases {
-		got := string(formatNumber(nil, tc.v, -1))
+		got := string(FormatNumber(nil, tc.v, -1))
 		if got != tc.want {
-			t.Errorf("formatNumber(%v, exact) = %q, want %q", tc.v, got, tc.want)
+			t.Errorf("FormatNumber(%v, exact) = %q, want %q", tc.v, got, tc.want)
 		}
 	}
 }
@@ -55,9 +55,9 @@ func TestFormatNumberRounded(t *testing.T) {
 		{100000.4, 0, "1e5"},
 	}
 	for _, tc := range cases {
-		got := string(formatNumber(nil, tc.v, tc.prec))
+		got := string(FormatNumber(nil, tc.v, tc.prec))
 		if got != tc.want {
-			t.Errorf("formatNumber(%v, %d) = %q, want %q", tc.v, tc.prec, got, tc.want)
+			t.Errorf("FormatNumber(%v, %d) = %q, want %q", tc.v, tc.prec, got, tc.want)
 		}
 	}
 }
@@ -68,8 +68,8 @@ func TestQuantizeMatchesFormat(t *testing.T) {
 			q := quantize(v, prec)
 			// Formatting the quantized value must reproduce the same bytes:
 			// the emitted text denotes exactly q.
-			a := string(formatNumber(nil, v, prec))
-			b := string(formatNumber(nil, q, prec))
+			a := string(FormatNumber(nil, v, prec))
+			b := string(FormatNumber(nil, q, prec))
 			if a != b {
 				t.Errorf("quantize(%v, %d): format mismatch %q vs %q", v, prec, a, b)
 			}
@@ -77,7 +77,7 @@ func TestQuantizeMatchesFormat(t *testing.T) {
 	}
 }
 
-// numInfo must describe formatNumber's output exactly whenever it claims to.
+// numInfo must describe FormatNumber's output exactly whenever it claims to.
 func TestNumInfoMatchesFormat(t *testing.T) {
 	rng := []float64{0, 1, -1, .5, -.5, .01, -.01, .009, 99999.999, -99999.5,
 		1234.5678, .125, 100, -100, 10.01, .0999, 3, 33.3, 0.30000000000000004}
@@ -89,7 +89,7 @@ func TestNumInfoMatchesFormat(t *testing.T) {
 				if !ok {
 					continue
 				}
-				text := formatNumber(nil, v, prec)
+				text := FormatNumber(nil, v, prec)
 				if s.length != len(text) {
 					t.Fatalf("numInfo(%v,%d).length=%d, text %q (%d)", v, prec, s.length, text, len(text))
 				}
@@ -118,7 +118,7 @@ func TestNumInfoMatchesFormat(t *testing.T) {
 }
 
 // The command table rounds each argument once and emits the winner from the
-// grid integer; it must write exactly what formatNumber writes and denote
+// grid integer; it must write exactly what FormatNumber writes and denote
 // exactly what quantize returns, for every value and precision.
 func TestRoundOnceMatchesFormatAndQuantize(t *testing.T) {
 	rng := rand.New(rand.NewPCG(11, 17))
@@ -141,8 +141,8 @@ func TestRoundOnceMatchesFormatAndQuantize(t *testing.T) {
 			return
 		}
 		got := string(appendScaledDecimal(nil, g.k, prec))
-		if want := string(formatNumber(nil, v, prec)); got != want {
-			t.Fatalf("(%v,%d): table emits %q, formatNumber %q", v, prec, got, want)
+		if want := string(FormatNumber(nil, v, prec)); got != want {
+			t.Fatalf("(%v,%d): table emits %q, FormatNumber %q", v, prec, got, want)
 		}
 		if s, _ := numInfo(v, prec); s != g.shape {
 			t.Fatalf("(%v,%d): shape %+v, numInfo %+v", v, prec, g.shape, s)

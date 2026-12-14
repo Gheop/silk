@@ -53,7 +53,7 @@ func (e *emitter) flag(v float64) {
 }
 
 func (e *emitter) number(v float64, prec int) {
-	t := formatNumber(e.numBuf[:0], v, prec)
+	t := FormatNumber(e.numBuf[:0], v, prec)
 	e.numBuf = t
 	if e.prevKind == 'n' && t[0] != '-' && !(t[0] == '.' && e.prevOpen) {
 		e.b = append(e.b, ' ')
@@ -82,7 +82,7 @@ func (e *emitter) grid(g *gnum, prec int) {
 func AppendNumberList(dst []byte, vals []float64, prec int) []byte {
 	var num []byte
 	for i, v := range vals {
-		num = formatNumber(num[:0], v, prec)
+		num = FormatNumber(num[:0], v, prec)
 		if i > 0 && num[0] != '-' {
 			dst = append(dst, ' ')
 		}

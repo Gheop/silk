@@ -6,12 +6,14 @@ import (
 	"strconv"
 )
 
-// formatNumber appends the shortest textual form of v. prec < 0 keeps the
+// FormatNumber appends the shortest textual form of v. prec < 0 keeps the
 // exact value (shortest string that round-trips the float64); prec >= 0
 // rounds half away from zero to that many decimals first. The result never
 // carries a sign on zero, a leading "0." zero, redundant "+", or exponent
 // padding, and it always re-parses to the same float64 it was printed from.
-func formatNumber(dst []byte, v float64, prec int) []byte {
+// Exported for the transform pass, which shares the number-minimization
+// rules.
+func FormatNumber(dst []byte, v float64, prec int) []byte {
 	if prec >= 0 && prec <= 15 {
 		p := pow10[prec]
 		if r := math.Round(v*p) / p; !math.IsInf(r, 0) && !math.IsNaN(r) {
@@ -84,14 +86,14 @@ var pow10 = [...]float64{1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1
 
 // quantize returns the float64 the formatted text of v denotes; geometry
 // tracking uses it so rounding error never accumulates across commands. It
-// mirrors formatNumber arithmetically: the shortest round-trip formatting of
+// mirrors FormatNumber arithmetically: the shortest round-trip formatting of
 // the rounded value parses back to exactly that value.
 func quantize(v float64, prec int) float64 {
 	q, _ := roundOnce(v, prec)
 	return q
 }
 
-// numShape describes the exact text formatNumber will emit for v at prec,
+// numShape describes the exact text FormatNumber will emit for v at prec,
 // without emitting it. ok is false when the fast decimal path does not
 // apply; the caller must then really format.
 type numShape struct {
@@ -111,7 +113,7 @@ func numInfo(v float64, prec int) (numShape, bool) {
 
 // gnum is one number rounded once: the value its text denotes and, on the
 // fast decimal path, the integer on the 10^-prec grid and the exact shape
-// formatNumber would emit. The candidate encodings of one command share
+// FormatNumber would emit. The candidate encodings of one command share
 // these instead of rounding the same coordinate once per candidate and then
 // again to measure it, emit it and track what it denotes.
 type gnum struct {
@@ -126,7 +128,7 @@ type gnum struct {
 const (
 	gRounded = iota // q and rk only
 	gFast           // k and shape valid: text = appendScaledDecimal(k, prec)
-	gSlow           // formatNumber must really format
+	gSlow           // FormatNumber must really format
 )
 
 // roundOnce is quantize, also returning the grid integer the rounding went
@@ -142,7 +144,7 @@ func roundOnce(v float64, prec int) (q, rk float64) {
 		return v, math.NaN()
 	}
 	if r == 0 {
-		return 0, 0 // formatNumber emits "0" for negative zero too
+		return 0, 0 // FormatNumber emits "0" for negative zero too
 	}
 	return r, rk
 }
@@ -172,7 +174,7 @@ func (g *gnum) complete(prec int) {
 }
 
 // gridOf rounds v once to prec decimals and returns what the text denotes
-// (quantize's result) and, when formatNumber takes its fast decimal path,
+// (quantize's result) and, when FormatNumber takes its fast decimal path,
 // the integer k with text = appendScaledDecimal(k, prec).
 func gridOf(v float64, prec int) (q float64, k int64, fast bool) {
 	if prec < 0 || prec > 15 {
@@ -195,7 +197,7 @@ func gridOf(v float64, prec int) (q float64, k int64, fast bool) {
 	// r is rk/p; multiplying back rounds once more, and for |rk| below
 	// 2^51 that double rounding stays under half a unit, so the integer is
 	// rk itself and the second Round is skipped. Larger magnitudes keep the
-	// exact two-step form formatNumber uses.
+	// exact two-step form FormatNumber uses.
 	if rk < 2e15 && rk > -2e15 {
 		return r, int64(rk), true
 	}
@@ -319,11 +321,4 @@ func compactExponent(e []byte) []byte {
 		exp = exp[1:]
 	}
 	return append(out, exp...)
-}
-
-// FormatNumber appends the shortest textual form of v, rounding to prec
-// decimals when prec >= 0. Exported for the transform pass, which shares the
-// number-minimization rules.
-func FormatNumber(dst []byte, v float64, prec int) []byte {
-	return formatNumber(dst, v, prec)
 }

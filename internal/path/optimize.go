@@ -925,7 +925,7 @@ func (st *state) closeIsSpare() bool {
 // pairLen estimates the text length of a coordinate pair.
 func pairLen(a, b float64, prec int) int {
 	var buf [64]byte
-	n := len(formatNumber(buf[:0], a, prec)) + len(formatNumber(buf[:0], b, prec))
+	n := len(FormatNumber(buf[:0], a, prec)) + len(FormatNumber(buf[:0], b, prec))
 	if b >= 0 {
 		n++ // a separator unless the sign provides one
 	}
