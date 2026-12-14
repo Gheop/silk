@@ -1,6 +1,7 @@
 package pass
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -33,7 +34,7 @@ func ShareGradientStops(doc *dom.Node, refs *Refs) {
 		return
 	}
 	root := rootSVG(doc)
-	if root == nil || !xlinkUsable(doc, root) {
+	if root == nil || !xlinkUsable(doc) {
 		return
 	}
 	type group struct {
@@ -80,29 +81,24 @@ func ShareGradientStops(doc *dom.Node, refs *Refs) {
 	next := 0
 	freshID := func() string {
 		for {
-			id := strconv.FormatInt(int64(next), 36)
-			next++
 			// A letter first keeps the id a valid CSS identifier; an id that
 			// something already references (even dangling) is never reused.
-			id = "g" + id
+			id := "g" + strconv.FormatInt(int64(next), 36)
+			next++
 			if !ids[id] && !refs.ConcretelyUsedID(id) {
 				ids[id] = true
 				return id
 			}
 		}
 	}
-	declared := false
 	for _, key := range order {
 		g := groups[key]
 		if len(g.members) < 2 {
 			continue
 		}
 		var holder *dom.Node
-		for _, m := range g.members {
-			if bare(m) {
-				holder = m
-				break
-			}
+		if i := slices.IndexFunc(g.members, bare); i >= 0 {
+			holder = g.members[i]
 		}
 		if holder == nil && refs.PageCSS {
 			if holder = coveredMember(g.members); holder == nil {
@@ -111,7 +107,8 @@ func ShareGradientStops(doc *dom.Node, refs *Refs) {
 		}
 		// Exact byte balance. Each member that drops its stops loses them
 		// and its end tag, and gains "/>" and ` xlink:href="#ID"`; a new
-		// holder costs its own tags; the namespace declaration is paid once.
+		// holder costs its own tags; the namespace declaration is paid once,
+		// by the first group that writes it.
 		name := g.members[0].Name
 		idLen := 4 // a fresh id: "g" and up to three base-36 digits
 		if holder != nil {
@@ -125,7 +122,7 @@ func ShareGradientStops(doc *dom.Node, refs *Refs) {
 			// The first member's stops move into the holder, so they stay.
 			gain += perMember - g.stops - (len(name) + idLen + 8 + endTag)
 		}
-		if !declared && !root.HasAttr("xmlns:xlink") {
+		if !root.HasAttr("xmlns:xlink") {
 			gain -= len(` xmlns:xlink=""`) + len(xlinkNS)
 		}
 		if gain <= 0 {
@@ -154,10 +151,9 @@ func ShareGradientStops(doc *dom.Node, refs *Refs) {
 			m.SelfClosing = true
 			m.SetAttr("xlink:href", "#"+hid)
 		}
-		if !declared && !root.HasAttr("xmlns:xlink") {
+		if !root.HasAttr("xmlns:xlink") {
 			root.SetAttr("xmlns:xlink", xlinkNS)
 		}
-		declared = true
 	}
 }
 
@@ -208,28 +204,19 @@ func bare(n *dom.Node) bool {
 // coveredMember returns the first member with an id whose attributes the
 // other members all set too: pointing at it passes on its stops alone.
 func coveredMember(members []*dom.Node) *dom.Node {
+candidates:
 	for _, m := range members {
 		if id, ok := m.AttrValue("id"); !ok || id == "" {
 			continue
 		}
-		covered := true
 		for _, o := range members {
-			if o == m {
-				continue
-			}
 			for _, a := range m.Attrs {
-				if a.Name != "id" && !o.HasAttr(a.Name) {
-					covered = false
-					break
+				if o != m && a.Name != "id" && !o.HasAttr(a.Name) {
+					continue candidates
 				}
 			}
-			if !covered {
-				break
-			}
 		}
-		if covered {
-			return m
-		}
+		return m
 	}
 	return nil
 }
@@ -249,16 +236,11 @@ func rootSVG(doc *dom.Node) *dom.Node {
 // xlinkUsable reports whether xlink:href can be written anywhere in the
 // document: the prefix is either unbound or bound to the XLink namespace
 // on every element that declares it.
-func xlinkUsable(doc *dom.Node, root *dom.Node) bool {
+func xlinkUsable(doc *dom.Node) bool {
 	ok := true
 	doc.Walk(func(n *dom.Node) bool {
-		if n.Kind != dom.KindElement {
-			return true
-		}
-		if v, has := n.AttrValue("xmlns:xlink"); has && v != xlinkNS {
-			ok = false
-		} else if !has && n.HasAttr("xmlns:xlink") {
-			ok = false // opaque value
+		if v, readable := n.AttrValue("xmlns:xlink"); n.HasAttr("xmlns:xlink") && (!readable || v != xlinkNS) {
+			ok = false // bound to another namespace, or opaque
 		}
 		return ok
 	})
@@ -266,11 +248,9 @@ func xlinkUsable(doc *dom.Node, root *dom.Node) bool {
 }
 
 func insertBefore(parent, n, ref *dom.Node) {
-	for i, c := range parent.Children {
-		if c == ref {
-			parent.Children = append(parent.Children[:i], append([]*dom.Node{n}, parent.Children[i:]...)...)
-			return
-		}
+	i := slices.Index(parent.Children, ref)
+	if i < 0 {
+		i = len(parent.Children)
 	}
-	parent.Children = append(parent.Children, n)
+	parent.Children = slices.Insert(parent.Children, i, n)
 }
