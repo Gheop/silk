@@ -274,15 +274,10 @@ func attrNames(n *dom.Node, dst []string) []string {
 		}
 		return dst
 	}
-next:
 	for i := range n.Attrs {
-		name := n.Attrs[i].Name
-		for _, seen := range dst {
-			if seen == name {
-				continue next
-			}
+		if name := n.Attrs[i].Name; !slices.Contains(dst, name) {
+			dst = append(dst, name)
 		}
-		dst = append(dst, name)
 	}
 	return dst
 }
@@ -782,18 +777,7 @@ func declMasksAttr(n *dom.Node, prop, val string) bool {
 // isDroppableDefault reports whether prop:val is the property's initial
 // value and removing it provably changes nothing.
 func isDroppableDefault(n *dom.Node, refs *Refs, prop, val string) bool {
-	defaults, known := defaultValues[prop]
-	if !known {
-		return false
-	}
-	match := false
-	for _, d := range defaults {
-		if val == d {
-			match = true
-			break
-		}
-	}
-	if !match {
+	if !slices.Contains(defaultValues[prop], val) {
 		return false
 	}
 	if !inheritedProps[prop] {

@@ -3,6 +3,7 @@ package pass
 import (
 	"bytes"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/Gheop/silk/internal/dom"
@@ -63,12 +64,7 @@ type Refs struct {
 // predicate accepts. The href form (animating another element) is rare
 // enough to leave to the document-wide gates.
 func (r *Refs) Animates(e *dom.Node, accept func(string) bool) bool {
-	for _, p := range r.animated[e] {
-		if accept(p) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(r.animated[e], accept)
 }
 
 // animationElements are the SMIL elements whose attributes carry values

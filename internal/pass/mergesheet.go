@@ -1,6 +1,7 @@
 package pass
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/Gheop/silk/internal/dom"
@@ -240,11 +241,7 @@ func (c *compound) mayMatch(n *dom.Node) bool {
 	}
 	have := strings.Fields(v)
 	for _, want := range c.classes {
-		found := false
-		for _, h := range have {
-			found = found || h == want
-		}
-		if !found {
+		if !slices.Contains(have, want) {
 			return false
 		}
 	}
