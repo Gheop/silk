@@ -507,22 +507,8 @@ func stripEditorAttrsAndXmlns(doc *dom.Node, editorPrefixes map[string]bool) {
 	if len(editorPrefixes) == 0 {
 		return
 	}
-	// First drop editor-prefixed attributes everywhere.
-	doc.Walk(func(n *dom.Node) bool {
-		if n.Kind != dom.KindElement {
-			return true
-		}
-		for i := 0; i < len(n.Attrs); {
-			name := n.Attrs[i].Name
-			if j := strings.IndexByte(name, ':'); j > 0 && name[:j] != "xmlns" && name[:j] != "xml" && editorPrefixes[name[:j]] {
-				n.RemoveAttr(name)
-				continue
-			}
-			i++
-		}
-		return true
-	})
-	// Then drop xmlns declarations whose prefix no longer appears.
+	// First drop editor-prefixed attributes everywhere, noting the prefixes
+	// that the names left still use.
 	stillUsed := map[string]bool{}
 	doc.Walk(func(n *dom.Node) bool {
 		if n.Kind != dom.KindElement {
@@ -531,14 +517,20 @@ func stripEditorAttrsAndXmlns(doc *dom.Node, editorPrefixes map[string]bool) {
 		if i := strings.IndexByte(n.Name, ':'); i > 0 {
 			stillUsed[n.Name[:i]] = true
 		}
-		for i := range n.Attrs {
+		for i := 0; i < len(n.Attrs); {
 			name := n.Attrs[i].Name
 			if j := strings.IndexByte(name, ':'); j > 0 && name[:j] != "xmlns" {
+				if name[:j] != "xml" && editorPrefixes[name[:j]] {
+					n.RemoveAttr(name)
+					continue
+				}
 				stillUsed[name[:j]] = true
 			}
+			i++
 		}
 		return true
 	})
+	// Then drop xmlns declarations whose prefix no longer appears.
 	doc.Walk(func(n *dom.Node) bool {
 		if n.Kind != dom.KindElement {
 			return true
