@@ -285,9 +285,6 @@ func attrNames(n *dom.Node, dst []string) []string {
 // roundAttr minifies a numeric (or number-list) attribute value, keeping the
 // result only when strictly shorter.
 func roundAttr(n *dom.Node, name string, prec int) {
-	if !n.HasAttr(name) {
-		return
-	}
 	v, ok := n.AttrValue(name)
 	if !ok {
 		return
@@ -381,9 +378,6 @@ func minifyStylesheetText(n *dom.Node) {
 }
 
 func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int, inertLayout bool) {
-	if !n.HasAttr("style") {
-		return
-	}
 	v, ok := n.AttrValue("style")
 	if !ok {
 		return
@@ -720,7 +714,7 @@ func dropTextProps(n *dom.Node, refs *Refs) {
 
 func optimizeColorAttrs(n *dom.Node, refs *Refs, names []string) {
 	for _, prop := range names {
-		if !colorProps[prop] || !n.HasAttr(prop) {
+		if !colorProps[prop] {
 			continue
 		}
 		v, ok := n.AttrValue(prop)
@@ -737,7 +731,7 @@ func optimizeColorAttrs(n *dom.Node, refs *Refs, names []string) {
 	}
 	for _, prop := range names {
 		defaults, known := defaultValues[prop]
-		if !known || colorProps[prop] || !n.HasAttr(prop) {
+		if !known || colorProps[prop] {
 			continue
 		}
 		if v, ok := n.AttrValue(prop); ok {
