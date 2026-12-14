@@ -7,6 +7,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -15,7 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/Gheop/silk"
@@ -132,11 +133,8 @@ func pick(corpus string) ([]sample, error) {
 	if len(all) == 0 {
 		return nil, fmt.Errorf("no .svg file under %s", corpus)
 	}
-	sort.Slice(all, func(i, j int) bool {
-		if all[i].size != all[j].size {
-			return all[i].size < all[j].size
-		}
-		return all[i].path < all[j].path
+	slices.SortFunc(all, func(a, b sample) int {
+		return cmp.Or(cmp.Compare(a.size, b.size), strings.Compare(a.path, b.path))
 	})
 	chosen := map[int]bool{len(all) - 1: true}
 	for _, target := range targetSizes {
