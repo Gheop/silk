@@ -3,6 +3,7 @@ package raster
 import (
 	"bytes"
 	"encoding/binary"
+	"math"
 )
 
 // OptimizeJPEG returns a smaller JPEG with the same coefficients, hence the
@@ -560,19 +561,8 @@ func genOptimal(freq [257]int) (counts [17]int, syms []byte) {
 		others[i] = -1
 	}
 	for {
-		c1, v := -1, int(^uint(0)>>1)
-		for i := 0; i <= 256; i++ {
-			if freq[i] > 0 && freq[i] <= v {
-				v, c1 = freq[i], i
-			}
-		}
-		c2 := -1
-		v = int(^uint(0) >> 1)
-		for i := 0; i <= 256; i++ {
-			if freq[i] > 0 && freq[i] <= v && i != c1 {
-				v, c2 = freq[i], i
-			}
-		}
+		c1 := leastFrequent(&freq, -1)
+		c2 := leastFrequent(&freq, c1)
 		if c2 < 0 {
 			break
 		}
@@ -622,6 +612,18 @@ func genOptimal(freq [257]int) (counts [17]int, syms []byte) {
 		}
 	}
 	return counts, syms
+}
+
+// leastFrequent returns the symbol of smallest nonzero frequency other than
+// skip, the last one on a tie as libjpeg picks it; -1 when there is none.
+func leastFrequent(freq *[257]int, skip int) int {
+	c, v := -1, math.MaxInt
+	for i, f := range freq {
+		if f > 0 && f <= v && i != skip {
+			c, v = i, f
+		}
+	}
+	return c
 }
 
 func writeDHT(b *bytes.Buffer, tables [8]*encTable) {
