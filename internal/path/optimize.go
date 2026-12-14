@@ -815,29 +815,26 @@ func (st *state) command(c Cmd) {
 }
 
 func (st *state) closePath() {
-	if st.pending {
-		if st.o.RemoveNoops && !st.nextRefl {
-			// Empty subpath: drop the close, keep the buffered moveto. The
-			// current point returns to the subpath start either way.
-			st.cx, st.cy = st.sx, st.sy
-			return
+	var drop bool
+	if !st.open {
+		// An empty subpath (its moveto still buffered: drop the close, keep
+		// the moveto) or a duplicate close of an already-closed subpath.
+		drop = st.o.RemoveNoops && !st.nextRefl
+		if !drop {
+			st.flushPending()
 		}
-		st.flushPending()
-	} else if !st.open && st.o.RemoveNoops && !st.nextRefl {
-		// Duplicate close of an already-closed subpath.
-		st.cx, st.cy = st.sx, st.sy
-		return
-	} else if st.o.RemoveNoops && st.nextMove && st.closeIsSpare() {
+	} else {
 		// A fill closes every subpath itself: the close only moves the
 		// current point back to the start, which no later command needs
 		// when the next moveto is as short from the end.
-		st.cx, st.cy = st.sx, st.sy
-		st.open = false
-		return
+		drop = st.o.RemoveNoops && st.nextMove && st.closeIsSpare()
 	}
-	st.choose(append(st.candBuf[:0], cand{op: 'z', endX: st.esx, endY: st.esy}))
+	if !drop {
+		st.choose(append(st.candBuf[:0], cand{op: 'z', endX: st.esx, endY: st.esy}))
+		st.prevCubic, st.prevQuad = false, false
+	}
+	// The current point returns to the subpath start either way.
 	st.cx, st.cy = st.sx, st.sy
-	st.prevCubic, st.prevQuad = false, false
 	st.open = false
 }
 
