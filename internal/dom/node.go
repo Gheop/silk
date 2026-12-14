@@ -5,7 +5,10 @@
 // and the output deterministic.
 package dom
 
-import "bytes"
+import (
+	"bytes"
+	"slices"
+)
 
 // Kind discriminates node types in the tree.
 type Kind uint8
@@ -80,12 +83,21 @@ func (n *Node) Rename(name string) {
 // AttrValue returns the decoded value of the named attribute. ok is false when
 // the attribute is absent or its value is opaque.
 func (n *Node) AttrValue(name string) (string, bool) {
-	for i := range n.Attrs {
-		if n.Attrs[i].Name == name {
-			return n.Attrs[i].Value()
-		}
+	if i := n.attrIndex(name); i >= 0 {
+		return n.Attrs[i].Value()
 	}
 	return "", false
+}
+
+// attrIndex returns the position of the named attribute in Attrs, -1 when
+// absent.
+func (n *Node) attrIndex(name string) int {
+	for i := range n.Attrs {
+		if n.Attrs[i].Name == name {
+			return i
+		}
+	}
+	return -1
 }
 
 // EntityAttrLen returns how many bytes the named attribute takes as
@@ -94,77 +106,58 @@ func (n *Node) AttrValue(name string) (string, bool) {
 // otherwise. Such a value is compressed by the DTD: rewritten, it comes out
 // expanded.
 func (n *Node) EntityAttrLen(name string) int {
-	for i := range n.Attrs {
-		if n.Attrs[i].Name != name {
+	i := n.attrIndex(name)
+	if i < 0 || n.Attrs[i].modified {
+		return 0
+	}
+	raw := n.Attrs[i].raw
+	for j := 0; j+1 < len(raw); j++ {
+		if raw[j] != '&' || raw[j+1] == '#' {
 			continue
 		}
-		raw := n.Attrs[i].raw
-		if n.Attrs[i].modified {
-			return 0
+		end := j + 1
+		for end < len(raw) && raw[end] != ';' && raw[end] != '"' && raw[end] != '\'' {
+			end++
 		}
-		for j := 0; j+1 < len(raw); j++ {
-			if raw[j] != '&' || raw[j+1] == '#' {
-				continue
-			}
-			end := j + 1
-			for end < len(raw) && raw[end] != ';' && raw[end] != '"' && raw[end] != '\'' {
-				end++
-			}
-			switch string(raw[j+1 : end]) {
-			case "amp", "lt", "gt", "quot", "apos":
-			default:
-				return len(raw)
-			}
+		switch string(raw[j+1 : end]) {
+		case "amp", "lt", "gt", "quot", "apos":
+		default:
+			return len(raw)
 		}
-		return 0
 	}
 	return 0
 }
 
 // HasAttr reports whether the named attribute is present.
-func (n *Node) HasAttr(name string) bool {
-	for i := range n.Attrs {
-		if n.Attrs[i].Name == name {
-			return true
-		}
-	}
-	return false
-}
+func (n *Node) HasAttr(name string) bool { return n.attrIndex(name) >= 0 }
 
 // SetAttr sets the named attribute, appending it when absent, and marks the
 // element for canonical re-serialization of its start tag.
 func (n *Node) SetAttr(name, value string) {
 	n.modified = true
-	for i := range n.Attrs {
-		if n.Attrs[i].Name == name {
-			n.Attrs[i].value = value
-			n.Attrs[i].opaque = false
-			n.Attrs[i].modified = true
-			return
-		}
+	if i := n.attrIndex(name); i >= 0 {
+		a := &n.Attrs[i]
+		a.value = value
+		a.opaque = false
+		a.modified = true
+		return
 	}
 	n.Attrs = append(n.Attrs, Attr{Name: name, value: value, modified: true})
 }
 
 // RemoveAttr removes the named attribute if present.
 func (n *Node) RemoveAttr(name string) {
-	for i := range n.Attrs {
-		if n.Attrs[i].Name == name {
-			n.Attrs = append(n.Attrs[:i], n.Attrs[i+1:]...)
-			n.modified = true
-			return
-		}
+	if i := n.attrIndex(name); i >= 0 {
+		n.Attrs = append(n.Attrs[:i], n.Attrs[i+1:]...)
+		n.modified = true
 	}
 }
 
 // RemoveChild removes c from n's children. Surrounding markup is unaffected.
 func (n *Node) RemoveChild(c *Node) {
-	for i, ch := range n.Children {
-		if ch == c {
-			n.Children = append(n.Children[:i], n.Children[i+1:]...)
-			c.Parent = nil
-			return
-		}
+	if i := slices.Index(n.Children, c); i >= 0 {
+		n.Children = append(n.Children[:i], n.Children[i+1:]...)
+		c.Parent = nil
 	}
 }
 
