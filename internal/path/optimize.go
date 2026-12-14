@@ -798,17 +798,9 @@ func (st *state) command(c Cmd) {
 		snap(p[:])
 		st.lineTo(p[0], p[1])
 	case 'h':
-		if rel {
-			st.lineTo(st.cx+c.Args[0], st.cy)
-		} else {
-			st.lineTo(c.Args[0], st.cy)
-		}
+		st.lineTo(ax(0), st.cy)
 	case 'v':
-		if rel {
-			st.lineTo(st.cx, st.cy+c.Args[0])
-		} else {
-			st.lineTo(st.cx, c.Args[0])
-		}
+		st.lineTo(st.cx, ay(0))
 	case 'c':
 		p := [6]float64{ax(0), ay(1), ax(2), ay(3), ax(4), ay(5)}
 		snap(p[:])
