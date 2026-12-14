@@ -238,14 +238,10 @@ func restoreHeld(n *dom.Node, held []heldAttr) {
 	if len(held) == 0 {
 		return
 	}
-	changed := false
-	for _, h := range held[:len(held)-1] {
+	changed := slices.ContainsFunc(held[:len(held)-1], func(h heldAttr) bool {
 		v, ok := n.AttrValue(h.name)
-		if n.HasAttr(h.name) != h.present || (h.present && h.readable && (!ok || v != h.value)) {
-			changed = true
-			break
-		}
-	}
+		return n.HasAttr(h.name) != h.present || (h.present && h.readable && (!ok || v != h.value))
+	})
 	if !changed {
 		return
 	}
