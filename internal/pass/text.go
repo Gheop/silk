@@ -45,9 +45,7 @@ func dropRepeatedPositions(text *dom.Node, refs *Refs) {
 		// the text starts at 0.
 		base := 0.0
 		if tv, has := text.AttrValue(axis); has {
-			fields := strings.FieldsFunc(tv, func(r rune) bool {
-				return r == ' ' || r == ',' || r == '\t' || r == '\n' || r == '\r'
-			})
+			fields := strings.FieldsFunc(tv, isListSep)
 			if len(fields) == 0 {
 				continue
 			}

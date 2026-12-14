@@ -243,7 +243,7 @@ func librsvgTransformSafe(child *dom.Node) bool {
 		if !ok {
 			continue
 		}
-		for _, f := range strings.FieldsFunc(v, func(r rune) bool { return r == ' ' || r == ',' || r == '\t' || r == '\n' || r == '\r' }) {
+		for _, f := range strings.FieldsFunc(v, isListSep) {
 			if x, err := strconv.ParseFloat(f, 64); err == nil {
 				largest = max(largest, math.Abs(x))
 			}

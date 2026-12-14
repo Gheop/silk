@@ -109,9 +109,7 @@ func convertPoly(n *dom.Node, closed bool) {
 		return
 	}
 	var vals []float64
-	for _, f := range strings.FieldsFunc(v, func(r rune) bool {
-		return r == ' ' || r == ',' || r == '\t' || r == '\n' || r == '\r'
-	}) {
+	for _, f := range strings.FieldsFunc(v, isListSep) {
 		x, err := strconv.ParseFloat(f, 64)
 		if err != nil {
 			return
