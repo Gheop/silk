@@ -556,28 +556,16 @@ func stripEditorAttrsAndXmlns(doc *dom.Node, editorPrefixes map[string]bool) {
 // nothing by themselves.
 var emptiableContainers = map[string]bool{"g": true, "defs": true}
 
+// removeEmptyContainers judges each container after its children, once
+// they are final: a group left empty by the removal of its own empty groups
+// goes in the same walk, so one walk reaches the fixed point.
 func removeEmptyContainers(doc *dom.Node, refs *Refs) {
-	for {
-		removed := false
-		var walk func(n *dom.Node)
-		walk = func(n *dom.Node) {
-			kept := n.Children[:0]
-			for _, c := range n.Children {
-				walk(c)
-				if emptyContainer(c, refs) {
-					c.Parent = nil
-					removed = true
-					continue
-				}
-				kept = append(kept, c)
-			}
-			n.Children = kept
-		}
-		walk(doc)
-		if !removed {
-			return
-		}
+	var drop func(c *dom.Node) bool
+	drop = func(c *dom.Node) bool {
+		dropChildren(c, drop)
+		return emptyContainer(c, refs)
 	}
+	dropChildren(doc, drop)
 }
 
 func emptyContainer(n *dom.Node, refs *Refs) bool {
