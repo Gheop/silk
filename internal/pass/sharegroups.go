@@ -183,10 +183,8 @@ func fontRelative(v string) bool {
 		return true
 	}
 	for i := 0; i+1 < len(v); i++ {
-		if v[i] < '0' || v[i] > '9' {
-			if v[i] != '.' {
-				continue
-			}
+		if (v[i] < '0' || v[i] > '9') && v[i] != '.' {
+			continue
 		}
 		rest := v[i+1:]
 		for _, u := range [...]string{"em", "ex", "ch", "rem", "cap", "ic", "lh", "rlh"} {
