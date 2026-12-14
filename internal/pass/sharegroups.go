@@ -68,19 +68,13 @@ func shareRuns(n *dom.Node, refs *Refs) {
 	}
 	var out []*dom.Node
 	for i := 0; i < len(kids); {
-		if attrsOf[i] == nil {
-			out = append(out, kids[i])
-			i++
-			continue
-		}
 		common := attrsOf[i]
 		bestEnd, bestGain := i, 0
 		var best map[string]string
-		for j := i + 1; j < len(kids) && attrsOf[j] != nil; j++ {
+		// A run stops at a child that cannot join (nil) or once nothing is
+		// common; a child that cannot join starts none.
+		for j := i + 1; len(common) > 0 && j < len(kids) && attrsOf[j] != nil; j++ {
 			common = intersect(common, attrsOf[j])
-			if len(common) == 0 {
-				break
-			}
 			size := 0
 			for k, v := range common {
 				size += len(k) + len(v) + 4 // ` k="v"`
