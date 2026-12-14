@@ -32,9 +32,7 @@ func PruneStyles(doc *dom.Node, refs *Refs) {
 		}
 		for i := range n.Attrs {
 			a := &n.Attrs[i]
-			switch a.Name {
-			case "class", "id":
-			default:
+			if a.Name != "class" && a.Name != "id" {
 				continue
 			}
 			v, clean := a.Value()
@@ -203,8 +201,7 @@ func innerEmpty(css string, from, to int, spans [][2]int) bool {
 }
 
 func cssEmpty(css string) bool {
-	i := skipSpaceAndComments(css, 0, len(css))
-	return i == len(css)
+	return skipSpaceAndComments(css, 0, len(css)) == len(css)
 }
 
 // skipSpaceAndComments returns the index of the next significant byte, or
