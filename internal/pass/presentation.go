@@ -394,10 +394,8 @@ func optimizeStyleAttr(n *dom.Node, refs *Refs, prec int, inertLayout bool) {
 		}
 	}
 	inPinnedFamily := func(prop string) bool {
-		if i := strings.IndexByte(prop, '-'); i > 0 {
-			return pinnedFamily[prop[:i]]
-		}
-		return false
+		family, _, ok := strings.Cut(prop, "-")
+		return ok && pinnedFamily[family]
 	}
 	noText := !refs.Dynamic() && !refs.PageCSS && textlessShape(n) && !usesFontUnits(n)
 	// kept holds the declarations that must stay in the style, moves those
@@ -840,13 +838,9 @@ func parseDecls(s string) ([]decl, bool) {
 		if part == "" {
 			continue
 		}
-		i := strings.IndexByte(part, ':')
-		if i <= 0 {
-			return nil, false
-		}
-		prop := strings.TrimSpace(part[:i])
-		val := strings.TrimSpace(part[i+1:])
-		if prop == "" || val == "" || strings.ContainsAny(prop, " \t('\"") {
+		prop, val, ok := strings.Cut(part, ":")
+		prop, val = strings.TrimSpace(prop), strings.TrimSpace(val)
+		if !ok || prop == "" || val == "" || strings.ContainsAny(prop, " \t('\"") {
 			return nil, false
 		}
 		// CSS property names are case-insensitive, but some renderers only
