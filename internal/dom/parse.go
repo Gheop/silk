@@ -100,32 +100,25 @@ func Parse(svg []byte) (*Node, error) {
 				})
 			}
 
-		case xml.StartTagCloseToken:
+		case xml.StartTagCloseToken, xml.StartTagCloseVoidToken:
 			if open.Kind != KindElement {
 				// "<?xml ...>" closed like an element: the lexer accepts it,
 				// but neither the PI nor an element could be written back.
 				return nil, fmt.Errorf("dom: malformed processing instruction <?%s", open.Name)
 			}
 			open.rawStart = svg[tagStart:off:off]
-			open.Attrs = takeAttrs(attrs)
+			open.Attrs = append([]Attr(nil), attrs...) // nil when there are none
 			open.Parent = cur
 			cur.Children = append(cur.Children, open)
-			cur = open
-			open = nil
-			depth++
-			if depth > maxDepth {
-				return nil, errors.New("dom: nesting too deep")
+			if tt == xml.StartTagCloseVoidToken {
+				open.SelfClosing = true
+			} else {
+				cur = open
+				depth++
+				if depth > maxDepth {
+					return nil, errors.New("dom: nesting too deep")
+				}
 			}
-
-		case xml.StartTagCloseVoidToken:
-			if open.Kind != KindElement {
-				return nil, fmt.Errorf("dom: malformed processing instruction <?%s", open.Name)
-			}
-			open.rawStart = svg[tagStart:off:off]
-			open.Attrs = takeAttrs(attrs)
-			open.SelfClosing = true
-			open.Parent = cur
-			cur.Children = append(cur.Children, open)
 			open = nil
 
 		case xml.StartTagClosePIToken:
@@ -208,13 +201,4 @@ func fixEncodingDecl(doc *Node) {
 		}
 		return
 	}
-}
-
-// takeAttrs copies the attributes collected for a start tag into a slice of
-// their own, nil when there are none.
-func takeAttrs(attrs []Attr) []Attr {
-	if len(attrs) == 0 {
-		return nil
-	}
-	return append([]Attr(nil), attrs...)
 }
