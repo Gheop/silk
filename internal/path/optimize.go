@@ -1252,33 +1252,28 @@ func (st *state) arcTo(rx, ry, rot, laf, sf, x, y float64) {
 		st.choose(append(st.candBuf[:0], cand{op: 'a', prec: 12,
 			nargs: 7, args: [7]float64{rx, ry, rot, laf, sf, cvx, cvy},
 			endX: st.ecx + cvx, endY: st.ecy + cvy}))
-		st.cx, st.cy = x, y
-		st.prevCubic, st.prevQuad = false, false
-		st.open = true
-		return
+	} else {
+		et := st.endpointFor(x, y)
+		lp := et.withMin(localPrec(st.prec, et.x-st.ecx, et.y-st.ecy, rx, ry,
+			arcMargin(rx, ry, rot, et.x-st.ecx, et.y-st.ecy), 0))
+		ql := func(v float64) float64 { return quantize(v, lp) }
+		// Radii that round to zero would turn the arc into a straight line;
+		// consumers scale small radii up instead. Keep them exact.
+		var mask uint8
+		for i, r := range [2]float64{rx, ry} {
+			if ql(r) == 0 && r != 0 {
+				mask |= 1 << i
+			}
+		}
+		st.choose([]cand{
+			{op: 'a', prec: lp, exactMask: mask,
+				nargs: 7, args: [7]float64{rx, ry, rot, laf, sf, et.x - st.ecx, et.y - st.ecy},
+				endX: st.ecx + ql(et.x-st.ecx), endY: st.ecy + ql(et.y-st.ecy)},
+			{op: 'A', prec: lp, exactMask: mask,
+				nargs: 7, args: [7]float64{rx, ry, rot, laf, sf, et.x, et.y},
+				endX: ql(et.x), endY: ql(et.y)},
+		})
 	}
-	et := st.endpointFor(x, y)
-	lp := et.withMin(localPrec(st.prec, et.x-st.ecx, et.y-st.ecy, rx, ry,
-		arcMargin(rx, ry, rot, et.x-st.ecx, et.y-st.ecy), 0))
-	ql := func(v float64) float64 { return quantize(v, lp) }
-	// Radii that round to zero would turn the arc into a straight line;
-	// consumers scale small radii up instead. Keep them exact.
-	var mask uint8
-	if ql(rx) == 0 && rx != 0 {
-		mask |= 1 << 0
-	}
-	if ql(ry) == 0 && ry != 0 {
-		mask |= 1 << 1
-	}
-	cs := []cand{
-		{op: 'a', prec: lp, exactMask: mask,
-			nargs: 7, args: [7]float64{rx, ry, rot, laf, sf, et.x - st.ecx, et.y - st.ecy},
-			endX: st.ecx + ql(et.x-st.ecx), endY: st.ecy + ql(et.y-st.ecy)},
-		{op: 'A', prec: lp, exactMask: mask,
-			nargs: 7, args: [7]float64{rx, ry, rot, laf, sf, et.x, et.y},
-			endX: ql(et.x), endY: ql(et.y)},
-	}
-	st.choose(cs)
 	st.cx, st.cy = x, y
 	st.prevCubic, st.prevQuad = false, false
 	st.open = true
