@@ -412,11 +412,8 @@ func viewBoxSize(vb string) (w, h float64, ok bool) {
 // at that length; longer subpaths keep two decimals as before.
 func dashBump(n *dom.Node) int {
 	d, ok := n.AttrValue("d")
-	if !ok {
-		return 2
-	}
 	cs, err := path.Parse([]byte(d))
-	if err != nil {
+	if !ok || err != nil {
 		return 2
 	}
 	longest, run := 0, 0

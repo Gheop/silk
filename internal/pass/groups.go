@@ -232,14 +232,8 @@ func librsvgTransformSafe(child *dom.Node) bool {
 		return false
 	case "path":
 		d, ok := child.AttrValue("d")
-		if !ok {
-			return false
-		}
 		cs, err := path.Parse([]byte(d))
-		if err != nil {
-			return false
-		}
-		return pathExtent(cs) < hugeCoordinate
+		return ok && err == nil && pathExtent(cs) < hugeCoordinate
 	}
 	// Other shapes become paths later in the pipeline. A rect reaches
 	// x + width, a circle cx + r: twice the largest number bounds them all.
