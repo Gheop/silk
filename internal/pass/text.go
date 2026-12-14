@@ -27,7 +27,7 @@ func DropRepeatedTextPositions(doc *dom.Node, refs *Refs) {
 
 func dropRepeatedPositions(text *dom.Node, refs *Refs) {
 	first := leadingTspan(text, refs)
-	if first == nil || setsChunkProps(first) {
+	if first == nil || setsProp(first, chunkProps[:]...) {
 		return
 	}
 	for _, axis := range [...]string{"x", "y"} {
@@ -73,23 +73,16 @@ func dropRepeatedPositions(text *dom.Node, refs *Refs) {
 // and loses its position would have the text's value applied instead.
 var chunkProps = [...]string{"text-anchor", "direction", "writing-mode", "unicode-bidi"}
 
-// setsChunkProps reports whether e sets a chunk property, as an attribute
-// or in its style; an unreadable style counts as setting one.
-func setsChunkProps(e *dom.Node) bool {
-	for _, p := range chunkProps {
-		if e.HasAttr(p) {
-			return true
-		}
+// setsProp reports whether e sets one of props, as an attribute or in its
+// style; an unreadable style counts as setting one.
+func setsProp(e *dom.Node, props ...string) bool {
+	style, ok := e.AttrValue("style")
+	if !ok && e.HasAttr("style") {
+		return true
 	}
-	if e.HasAttr("style") {
-		s, ok := e.AttrValue("style")
-		if !ok {
+	for _, p := range props {
+		if e.HasAttr(p) || strings.Contains(style, p) {
 			return true
-		}
-		for _, p := range chunkProps {
-			if strings.Contains(s, p) {
-				return true
-			}
 		}
 	}
 	return false
@@ -102,17 +95,15 @@ func leadingTspan(text *dom.Node, refs *Refs) *dom.Node {
 	for _, c := range text.Children {
 		switch c.Kind {
 		case dom.KindComment, dom.KindProcInst:
-			continue
+			// Render nothing.
 		case dom.KindText:
 			if strings.TrimLeft(string(c.Raw()), " \t\r\n") != "" || !collapsesSpace(text, refs) {
 				return nil
 			}
-		case dom.KindElement:
-			if c.Name == "tspan" {
+		default:
+			if c.Kind == dom.KindElement && c.Name == "tspan" {
 				return c
 			}
-			return nil
-		default:
 			return nil
 		}
 	}
@@ -127,13 +118,8 @@ func collapsesSpace(e *dom.Node, refs *Refs) bool {
 		return false
 	}
 	for ; e != nil && e.Kind == dom.KindElement; e = e.Parent {
-		if e.HasAttr("white-space") {
+		if setsProp(e, "white-space") {
 			return false
-		}
-		if e.HasAttr("style") {
-			if s, ok := e.AttrValue("style"); !ok || strings.Contains(s, "white-space") {
-				return false
-			}
 		}
 		if e.HasAttr("xml:space") {
 			v, ok := e.AttrValue("xml:space")
