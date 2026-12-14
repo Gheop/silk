@@ -31,7 +31,7 @@ func OptimizeJPEG(in []byte) (out []byte, ok bool) {
 		fr       frame
 		haveSOF  bool
 		restart  int
-		dc, ac   [4]*huffTable
+		huff     [8]*huffTable // indexed like token.table
 		p        = 2
 		sawScan  bool
 		finished bool
@@ -84,7 +84,7 @@ func OptimizeJPEG(in []byte) (out []byte, ok bool) {
 		case m >= 0xC2 && m <= 0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC:
 			return nil, false // progressive, lossless, arithmetic
 		case m == 0xC4: // DHT: read, then regenerated before each scan
-			if !parseDHT(seg, &dc, &ac) {
+			if !parseDHT(seg, &huff) {
 				return nil, false
 			}
 		case m == 0xDD: // DRI
@@ -109,7 +109,7 @@ func OptimizeJPEG(in []byte) (out []byte, ok bool) {
 			if end < 0 {
 				return nil, false
 			}
-			toks, ok := decodeScan(in[p:end], fr, sc, restart, &dc, &ac, nil)
+			toks, ok := decodeScan(in[p:end], fr, sc, restart, &huff, nil)
 			if !ok {
 				return nil, false
 			}
@@ -119,16 +119,13 @@ func OptimizeJPEG(in []byte) (out []byte, ok bool) {
 			data := encodeScan(toks, tables)
 			// Read the scan back with the new tables: the same symbols and
 			// bits must come out, or the image is left alone.
-			var ndc, nac [4]*huffTable
-			for i := range 4 {
-				if tables[i] != nil {
-					ndc[i] = tables[i].dec
-				}
-				if tables[4+i] != nil {
-					nac[i] = tables[4+i].dec
+			var dec [8]*huffTable
+			for i, t := range tables {
+				if t != nil {
+					dec[i] = t.dec
 				}
 			}
-			if _, ok := decodeScan(data, fr, sc, restart, &ndc, &nac, toks); !ok {
+			if _, ok := decodeScan(data, fr, sc, restart, &dec, toks); !ok {
 				return nil, false
 			}
 			b.Write(data)
@@ -180,7 +177,8 @@ func parseFrame(seg []byte) (frame, bool) {
 }
 
 type scanComp struct {
-	comp   int // index in frame.comps
+	comp int // index in frame.comps
+	// The DC and AC tables, numbered like token.table: 0-3 and 4-7.
 	td, ta int
 }
 
@@ -208,7 +206,7 @@ func parseScan(seg []byte, f frame) (scan, bool) {
 		if ci < 0 || t>>4 > 3 || t&15 > 3 {
 			return scan{}, false
 		}
-		s.comps = append(s.comps, scanComp{comp: ci, td: int(t >> 4), ta: int(t & 15)})
+		s.comps = append(s.comps, scanComp{comp: ci, td: int(t >> 4), ta: 4 + int(t&15)})
 	}
 	ss, se, a := seg[1+2*ns], seg[2+2*ns], seg[3+2*ns]
 	if ss != 0 || se != 63 || a != 0 {
@@ -286,7 +284,7 @@ func newHuffTable(counts [17]int, symbols []byte) (*huffTable, bool) {
 	return t, true
 }
 
-func parseDHT(seg []byte, dc, ac *[4]*huffTable) bool {
+func parseDHT(seg []byte, huff *[8]*huffTable) bool {
 	for len(seg) > 0 {
 		if len(seg) < 17 {
 			return false
@@ -308,11 +306,7 @@ func parseDHT(seg []byte, dc, ac *[4]*huffTable) bool {
 		if !ok {
 			return false
 		}
-		if tc == 0 {
-			dc[th] = t
-		} else {
-			ac[th] = t
-		}
+		huff[4*tc+th] = t
 		seg = seg[17+total:]
 	}
 	return true
@@ -428,9 +422,9 @@ func ceilDiv(a, b int) int { return (a + b - 1) / b }
 
 // decodeScan reads a scan's tokens. With want set, it checks them against
 // want as it goes instead of collecting them.
-func decodeScan(data []byte, f frame, s scan, restart int, dc, ac *[4]*huffTable, want []token) ([]token, bool) {
+func decodeScan(data []byte, f frame, s scan, restart int, huff *[8]*huffTable, want []token) ([]token, bool) {
 	for _, sc := range s.comps {
-		if dc[sc.td] == nil || ac[sc.ta] == nil {
+		if huff[sc.td] == nil || huff[sc.ta] == nil {
 			return nil, false
 		}
 	}
@@ -465,7 +459,7 @@ func decodeScan(data []byte, f frame, s scan, restart int, dc, ac *[4]*huffTable
 		}
 		for i, sc := range s.comps {
 			for range blocks[i] {
-				sym, ok := r.decode(dc[sc.td])
+				sym, ok := r.decode(huff[sc.td])
 				if !ok || sym > 15 {
 					return nil, false
 				}
@@ -473,12 +467,12 @@ func decodeScan(data []byte, f frame, s scan, restart int, dc, ac *[4]*huffTable
 					return nil, false
 				}
 				for k := 1; k < 64; {
-					rs, ok := r.decode(ac[sc.ta])
+					rs, ok := r.decode(huff[sc.ta])
 					if !ok {
 						return nil, false
 					}
 					size := rs & 15
-					if !emit(token{table: uint8(4 + sc.ta), symbol: rs, nbits: size, bits: r.bits(int(size))}) {
+					if !emit(token{table: uint8(sc.ta), symbol: rs, nbits: size, bits: r.bits(int(size))}) {
 						return nil, false
 					}
 					if size == 0 {
@@ -515,7 +509,6 @@ func decodeScan(data []byte, f frame, s scan, restart int, dc, ac *[4]*huffTable
 }
 
 type encTable struct {
-	tc, th int
 	counts [17]int
 	syms   []byte
 	code   [256]uint16
@@ -542,7 +535,7 @@ func optimalTables(toks []token) [8]*encTable {
 			continue
 		}
 		counts, syms := genOptimal(freq[i])
-		e := &encTable{tc: i / 4, th: i % 4, counts: counts, syms: syms}
+		e := &encTable{counts: counts, syms: syms}
 		code := 0
 		k := 0
 		for l := 1; l <= 16; l++ {
@@ -635,11 +628,11 @@ func genOptimal(freq [257]int) (counts [17]int, syms []byte) {
 
 func writeDHT(b *bytes.Buffer, tables [8]*encTable) {
 	var seg []byte
-	for _, t := range tables {
+	for i, t := range tables {
 		if t == nil {
 			continue
 		}
-		seg = append(seg, byte(t.tc<<4|t.th))
+		seg = append(seg, byte(i/4<<4|i%4)) // table class and number
 		for l := 1; l <= 16; l++ {
 			seg = append(seg, byte(t.counts[l]))
 		}
