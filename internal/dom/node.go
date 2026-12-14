@@ -170,21 +170,9 @@ func (n *Node) CanonicalizeStartTag() {
 		return
 	}
 	for i := range n.Attrs {
+		// A line break or a tab anywhere, or a doubled leading space.
 		raw := n.Attrs[i].raw
-		if len(raw) == 0 {
-			continue
-		}
-		wasted := raw[0] == '\n' || raw[0] == '\t' || raw[0] == '\r' ||
-			(len(raw) > 1 && raw[0] == ' ' && (raw[1] == ' ' || raw[1] == '\t' || raw[1] == '\n' || raw[1] == '\r'))
-		if !wasted {
-			for j := 1; j < len(raw); j++ {
-				if raw[j] == '\n' || raw[j] == '\t' || raw[j] == '\r' {
-					wasted = true
-					break
-				}
-			}
-		}
-		if wasted {
+		if bytes.ContainsAny(raw, "\n\t\r") || bytes.HasPrefix(raw, []byte("  ")) {
 			n.modified = true
 			n.canonical = true
 			return
