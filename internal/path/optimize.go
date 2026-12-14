@@ -1071,7 +1071,6 @@ func (st *state) cubicTo(c1x, c1y, c2x, c2y, x, y float64, isSmoothIn bool) {
 		// the moved control, hence the guard.
 		c2absX, c2absY, absC2Zero = et.x, et.y, false
 	}
-	ql := func(v float64) float64 { return quantize(v, lp) }
 	tl := tolAt(lp)
 	smoothOK := isSmoothIn
 	if !smoothOK && !c1End {
@@ -1083,7 +1082,7 @@ func (st *state) cubicTo(c1x, c1y, c2x, c2y, x, y float64, isSmoothIn bool) {
 		if c1Start {
 			smoothOK = rx == c1absX && ry == c1absY
 		} else {
-			smoothOK = math.Abs(ql(c1x)-rx) <= tl && math.Abs(ql(c1y)-ry) <= tl
+			smoothOK = math.Abs(quantize(c1x, lp)-rx) <= tl && math.Abs(quantize(c1y, lp)-ry) <= tl
 		}
 	}
 	// An absolute control on the start anchor is the start only if its
