@@ -405,50 +405,40 @@ func mergeCollinear(cs []Cmd, tol float64) []Cmd {
 	for i, c := range cs {
 		rel := c.Op >= 'a'
 		var nx, ny float64
-		isLine := false
 		switch c.Op | 0x20 {
 		case 'l':
-			isLine = true
 			nx, ny = c.Args[0], c.Args[1]
 			if rel {
 				nx, ny = cx+nx, cy+ny
 			}
 		case 'h':
-			isLine = true
 			nx, ny = c.Args[0], cy
 			if rel {
 				nx = cx + c.Args[0]
 			}
 		case 'v':
-			isLine = true
 			nx, ny = cx, c.Args[0]
 			if rel {
 				ny = cy + c.Args[0]
 			}
-		}
-		if !isLine {
+		default:
 			endRun()
 			if out != nil {
 				out = append(out, c)
 			}
 			// Track the current point across non-line commands.
-			switch c.Op | 0x20 {
-			case 'm':
-				if rel {
-					cx, cy = cx+c.Args[0], cy+c.Args[1]
-				} else {
-					cx, cy = c.Args[0], c.Args[1]
-				}
-				spX, spY = cx, cy
-			case 'z':
+			if c.Op|0x20 == 'z' {
 				cx, cy = spX, spY
-			case 'c', 's', 'q', 't', 'a':
-				n := len(c.Args)
-				x, y := c.Args[n-2], c.Args[n-1]
-				if rel {
-					x, y = cx+x, cy+y
-				}
-				cx, cy = x, y
+				continue
+			}
+			n := len(c.Args)
+			x, y := c.Args[n-2], c.Args[n-1]
+			if rel {
+				x, y = cx+x, cy+y
+			}
+			cx, cy = x, y
+			if c.Op|0x20 == 'm' {
+				spX, spY = cx, cy
 			}
 			continue
 		}
