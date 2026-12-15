@@ -13,7 +13,7 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk v0.17.3, one machine:
+diagrams and icons), silk v0.18.0, one machine:
 
 - **Size.** Output is 56.9 % of the input in total, 51.8 % per-file median.
   svgo 4.1.0 reaches 65.6 % and 57.0 %; the best of five other optimizers,
@@ -25,17 +25,17 @@ diagrams and icons), silk v0.17.3, one machine:
   its background (73 % of pixels wrong) and a drawing with strongly wrong
   pixels. The other six exceed the gate's anti-aliasing budget.
 - **Speed in-process.** 90 files in 2.5 s through the Go API. svgo 4.1.0
-  needs 24.3 s through its Node API, startup excluded: about 10× slower.
-- **Speed per process.** One CLI call per file: 3.2 s for all 100 files,
-  against about 50 s for the svgo CLI, about 15× slower. Node startup alone
-  costs more than silk's whole run on small files: about 2 ms against more
-  than 200 ms.
+  needs 23.5 s through its Node API, startup excluded: about 9× slower.
+- **Speed per process.** One CLI call per file: 3.3 s for all 100 files,
+  against about 47 s for the svgo CLI, about 14× slower. Node startup alone
+  costs more than silk's whole run on small files: about 2 ms against about
+  180 ms.
 - **Safe to embed.** Deterministic, idempotent, never panics, bounded time
   and memory on hostile input.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
-  <img alt="Time per file, CLI including process startup, median of 15 runs. 2 KiB file: silk 2.3 ms, svgo 225 ms; 6 KiB file: silk 3.0 ms, svgo 236 ms; 192 KiB file: silk 12.7 ms, svgo 383 ms; 1.6 MiB file: silk 71.2 ms, svgo 577 ms; 5.3 MiB file: silk 244 ms, svgo 1,632 ms." src="docs/speed-light.svg" width="720">
+  <img alt="Time per file, CLI including process startup, median of 15 runs. 2 KiB file: silk 2.4 ms, svgo 180 ms; 6 KiB file: silk 3.0 ms, svgo 199 ms; 192 KiB file: silk 12.8 ms, svgo 345 ms; 1.6 MiB file: silk 71.3 ms, svgo 542 ms; 5.3 MiB file: silk 238 ms, svgo 1,605 ms." src="docs/speed-light.svg" width="720">
 </picture>
 
 ## Quick start
@@ -329,7 +329,7 @@ path-data gap. The rest comes from choices silk makes on purpose:
   at the default precision). oxvg simplifies such lines further: on
   ALP_and_ONP_2PP_Graph.svg it keeps 539 of 3,351 points of the main
   curve, moves the line by up to 0.0064 units (under 1/100 pixel at the
-  file's size) and writes 44 % of the input against silk's 99.1 %.
+  file's size) and writes 44 % of the input against silk's 92.4 %.
 - silk does not merge paths that overlap or come within about a pixel:
   overlaps double-paint under opacity, and close edges would blend into
   one antialiased edge instead of two.
@@ -354,13 +354,13 @@ the resvg pixel gate, then how many of those Chrome rejects too:
 
 | Tool | Version | Total | Median | Not processed | Gate failures (Chrome too) | CLI time |
 |---|---|---:|---:|---:|---:|---:|
-| **silk** | 0.17.3 | **56.9 %** | **51.8 %** | 0 | 0 (0) | 3.2 s |
-| oxvg | 0.0.10 | 64.2 % | 55.0 % | 0 | 27 (10) | 4.9 s |
-| svgo | 4.1.0 | 65.6 % | 57.0 % | 1 | 8 (2) | 48.1 s |
-| svgm | 0.4.0 | 65.7 % | 56.5 % | 1 | 34 (14) | 8.6 s |
-| svgo-ll ¹ | 6.3.0 | 72.6 % | 69.5 % | 0 | 14 (1) | 37.0 s |
+| **silk** | 0.18.0 | **56.9 %** | **51.8 %** | 0 | 0 (0) | 3.3 s |
+| oxvg | 0.0.10 | 64.2 % | 55.0 % | 0 | 27 (10) | 5.3 s |
+| svgo | 4.1.0 | 65.6 % | 57.0 % | 1 | 8 (2) | 46.8 s |
+| svgm | 0.4.0 | 65.7 % | 56.5 % | 1 | 34 (14) | 9.0 s |
+| svgo-ll ¹ | 6.3.0 | 72.6 % | 69.5 % | 0 | 14 (1) | 34.2 s |
 | svgcleaner | 0.9.5 | 75.5 % | 70.5 % | 6 | 0 (0) | **1.8 s** |
-| scour | 0.38.2 | 78.8 % | 74.4 % | 0 | 23 (5) | 23.3 s |
+| scour | 0.38.2 | 78.8 % | 74.4 % | 0 | 23 (5) | 24.8 s |
 
 ¹ svgo-ll moves attributes into CSS classes, which resvg does not read:
 13 of its 14 gate failures render correctly in Chrome.
