@@ -13,9 +13,10 @@ rewrite stays byte-for-byte as written.
 ## At a glance
 
 Measured on 100 real-world SVGs (42.3 MiB of scans, line art, maps,
-diagrams and icons), silk v0.18.0, one machine:
+diagrams and icons), silk v0.19.0, one machine. The times were taken with
+v0.18.0; v0.19.0 runs at the same speed on this corpus.
 
-- **Size.** Output is 56.9 % of the input in total, 51.8 % per-file median.
+- **Size.** Output is 56.8 % of the input in total, 51.7 % per-file median.
   svgo 4.1.0 reaches 65.6 % and 57.0 %; the best of five other optimizers,
   oxvg, 64.2 % and 55.0 % (see [Benchmark](#benchmark)).
 - **Fidelity.** All 100 files pass the pixel gate described in
@@ -182,9 +183,10 @@ The library and the CLI read no environment variables.
   the emitted point, so it never drifts. Under a transform that shrinks
   a subtree, coordinates keep fewer decimals, for the same error once
   scaled.
-- **Shapes.** `line`, sharp `rect`, `polyline` and `polygon` become paths
-  when no stylesheet or script can target them by type. Adjacent identical
-  shapes then merge.
+- **Shapes.** `line`, sharp `rect`, `polyline` and `polygon` become paths,
+  unless a script, an animation of their geometry or a stylesheet rule on
+  the element type depends on the shape. A `rect` stays a `rect` in any
+  document with a stylesheet. Adjacent identical shapes then merge.
 - **Structure.** Comments, metadata and editor namespaces (Inkscape,
   Illustrator, Sketch) go, with unreferenced definitions, empty containers,
   redundant groups and namespaces, and insignificant whitespace. Ids that
@@ -220,8 +222,9 @@ The library and the CLI read no environment variables.
   progressive JPEG stay as written. `KeepRasterImages`
   (`-keep-raster-images`) leaves every image as written.
 - **Safety first.** Everything referenced by `url(#…)`, `href`, `aria-*` or
-  stylesheet text is untouchable. A stylesheet or a script freezes the
-  structural passes, because silk does not resolve selectors.
+  stylesheet text is untouchable. A script freezes the structural passes.
+  So does a stylesheet for most of them; the path and shape passes read
+  its rules and hold back only on the elements a rule may reach.
 
 Out of scope: sanitization (scripts, event handlers and external
 references stay; run a sanitizer first), rasterization, SVG generation and
@@ -291,12 +294,12 @@ the smallest output is in bold). The "silk + options" column adds
 | Feedback_Punkteabfrage.svg | 611 KiB | **26.3 %** | **26.3 %** | 27.1 % |
 | Lo-Fi_House_Vinyl_Cover.svg | 2.1 MiB | **32.8 %** | **32.8 %** | 34.2 % |
 | Le_Fritkot_BW.svg | 304 KiB | 54.8 % | 53.9 % | **53.6 %** |
-| Fuehrung.svg | 333 KiB | **52.5 %** | **52.5 %** | fails to parse |
-| Pedro_&_Inês_Folktale_Infographic.svg | 2.6 MiB | **68.4 %** | **68.4 %** | 97.2 % |
+| Fuehrung.svg | 333 KiB | **52.1 %** | **52.1 %** | fails to parse |
+| Pedro_&_Inês_Folktale_Infographic.svg | 2.6 MiB | **68.1 %** | **68.1 %** | 97.2 % |
 | NWU_Type_III_AOR_2_Swatch.svg | 2.0 MiB | **81.7 %** | **81.7 %** | 83.1 % |
-| **Whole corpus (100 files)** | 42.3 MiB | 56.9 % | **56.6 %** | 65.6 % |
-| **Per-file median** | | **51.8 %** | 51.9 % | 57.0 % |
-| **Files smaller than svgo's output** | | 55 | 57 | |
+| **Whole corpus (100 files)** | 42.3 MiB | 56.8 % | **56.5 %** | 65.6 % |
+| **Per-file median** | | **51.7 %** | **51.7 %** | 57.0 % |
+| **Files smaller than svgo's output** | | 58 | 60 | |
 | **Pixel-gate failures** | | 0 | 0 | 9 |
 
 ¹ svgo's output for `SFI.svg` exceeds the anti-aliasing budget of the pixel
@@ -307,7 +310,7 @@ files newly fail the resvg gate and one passes again; all six come from
 loose rounding.
 
 silk has the lower per-file median, but svgo still writes the smaller
-file for 45 of the 100. Looser rounding closes only about a tenth of the
+file for 39 of the 100. Looser rounding closes only about a tenth of the
 path-data gap. The rest comes from choices silk makes on purpose:
 
 - Tiny segments of stroked paths keep 4 or 5 decimals (one less under a
@@ -354,7 +357,7 @@ the resvg pixel gate, then how many of those Chrome rejects too:
 
 | Tool | Version | Total | Median | Not processed | Gate failures (Chrome too) | CLI time |
 |---|---|---:|---:|---:|---:|---:|
-| **silk** | 0.18.0 | **56.9 %** | **51.8 %** | 0 | 0 (0) | 3.3 s |
+| **silk** | 0.19.0 | **56.8 %** | **51.7 %** | 0 | 0 (0) | 3.3 s |
 | oxvg | 0.0.10 | 64.2 % | 55.0 % | 0 | 27 (10) | 5.3 s |
 | svgo | 4.1.0 | 65.6 % | 57.0 % | 1 | 8 (2) | 46.8 s |
 | svgm | 0.4.0 | 65.7 % | 56.5 % | 1 | 34 (14) | 9.0 s |
@@ -444,6 +447,36 @@ hosts millions of freely licensed SVGs; download a mixed sample and point
 MIT, see [LICENSE](LICENSE).
 
 ## Changelog
+
+### v0.19.0: `use` and stylesheets no longer hold back a whole document (2026-12-25)
+
+- Fixed: a `line`, `rect`, `polyline` or `polygon` whose geometry is
+  animated (`x`, `width`, `points`...) stays as written. silk turned it
+  into a path, which has no such attribute, and the animation stopped.
+  47 animated files of the stress corpus change.
+- Fixed: a `rect` whose inline style sets its geometry
+  (`style="rx:4px"`) stays a `rect`. As a path it lost its round corners.
+- Changed: a `use` element used to keep every inherited default value and
+  every spare path segment in the document. It now protects only the
+  elements it draws: those with a referenced id, or inside one.
+- Changed: a stylesheet used to block the same path rewrites everywhere.
+  silk now reads its rules, and only an element that a stroke, marker or
+  filter rule may reach keeps the protection. Rules that only stroke still
+  let collinear segments fold. A sheet with pseudo-classes, attribute
+  selectors, imports or keyframes still blocks everything.
+- Changed: `line`, `polyline` and `polygon` become paths under a
+  stylesheet whose rules cannot tell the difference. `rect` does not:
+  Chrome antialiases its fractional edges differently.
+- Changed: `points` lists that rely on signs as separators (`10-5`) are
+  read. Such shapes used to be left alone.
+- Stress corpus −17.1 MB (−1.43 %) over some 3,900 files; 12 files grow,
+  by 1.4 KB in all. 100-file corpus: 56.9 % → 56.8 % in total, median
+  51.8 % → 51.7 %, and 58 files smaller than svgo's instead of 55. The
+  speed is unchanged on that corpus.
+- Testing: every changed stress file went through resvg, Chrome and
+  librsvg. No repeatable regression under Chrome or librsvg. Two files
+  (Curve_Peano_Steinhaus_5 and 6) fail the resvg gate on soft pixels,
+  where silk removes zero-length segments from a stroked path.
 
 ### v0.18.0: Collinear runs fold under `use`, smaller code (2026-12-14)
 
