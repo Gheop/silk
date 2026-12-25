@@ -90,28 +90,48 @@ func styleText(s *dom.Node) (string, bool) {
 
 // read adds the rules of one stylesheet.
 func (s *mergeSheet) read(css string) bool {
-	css, ok := stripComments(css)
-	if !ok || strings.ContainsAny(css, "\"'\\<") {
+	css, ok := stripStrings(css)
+	if !ok || strings.ContainsAny(css, "\\<") {
 		return false
 	}
 	return s.block(css)
 }
 
-func stripComments(css string) (string, bool) {
+// stripStrings replaces comments by a space and quoted strings by a plain
+// word, so that nothing inside them reads as syntax. The strings of a
+// readable sheet are font names and url() targets, which no caller compares;
+// a selector or at-rule that quotes one is refused for its brackets or its
+// name.
+func stripStrings(css string) (string, bool) {
 	var b strings.Builder
 	for {
-		i := strings.Index(css, "/*")
+		i := strings.IndexAny(css, "/\"'")
 		if i < 0 {
 			b.WriteString(css)
 			return b.String(), true
 		}
-		j := strings.Index(css[i+2:], "*/")
-		if j < 0 {
+		b.WriteString(css[:i])
+		css = css[i:]
+		if css[0] == '/' {
+			if !strings.HasPrefix(css, "/*") {
+				b.WriteByte('/')
+				css = css[1:]
+				continue
+			}
+			j := strings.Index(css[2:], "*/")
+			if j < 0 {
+				return "", false
+			}
+			b.WriteByte(' ')
+			css = css[2+j+2:]
+			continue
+		}
+		j := strings.IndexByte(css[1:], css[0])
+		if j < 0 || strings.ContainsAny(css[1:1+j], "\\\n") {
 			return "", false
 		}
-		b.WriteString(css[:i])
-		b.WriteByte(' ')
-		css = css[i+2+j+2:]
+		b.WriteString("_")
+		css = css[1+j+1:]
 	}
 }
 

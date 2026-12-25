@@ -348,6 +348,12 @@ func TestStrokeKnownPerElement(t *testing.T) {
 		known      bool
 	}{
 		{"fill rule", `<style>.a{fill:red;font-family:x}</style>P`, true},
+		{"quoted font", `<style>.a{font-family:'My; {Font}',"B/*"}/* don't */.b{stroke:red}</style>P`, true},
+		{"quoted font before a stroke", `<style>.a{font-family:'x';stroke:red}</style>P`, false},
+		{"unterminated string", `<style>.b{font-family:'x}</style>P`, false},
+		{"escape in a string", `<style>.b{font-family:'\\'x'}</style>P`, false},
+		{"quoted import", `<style>@import 'x.css';.b{fill:red}</style>P`, false},
+		{"quoted attribute selector", `<style>[class="a"]{stroke:red}</style>P`, false},
 		{"stroke none rule", `<style>.a{stroke:none}</style>P`, true},
 		{"stroke rule", `<style>.a{stroke:red}</style>P`, false},
 		{"stroke rule on another class", `<style>.b{stroke:red}</style>P`, true},
