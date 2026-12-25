@@ -35,7 +35,7 @@ func ConvertShapes(doc *dom.Node, refs *Refs) {
 		name := localName(n.Name)
 		switch name {
 		case "line", "rect", "polyline", "polygon":
-			if sheet != nil && !sheet.readsAsPath(n, refs.PageCSS) {
+			if geometryAnimated(refs, n) || sheet != nil && !sheet.readsAsPath(n, refs.PageCSS) {
 				return true
 			}
 		}
@@ -52,6 +52,25 @@ func ConvertShapes(doc *dom.Node, refs *Refs) {
 			convertPoly(n, true)
 		}
 		return true
+	})
+}
+
+// geometryAnimated reports whether an animation may set an attribute the
+// conversion removes: a child of n does, or n is the target of a reference
+// in a document that animates.
+func geometryAnimated(refs *Refs, n *dom.Node) bool {
+	if !refs.HasAnimation {
+		return false
+	}
+	if id, ok := n.AttrValue("id"); n.HasAttr("id") && (!ok || refs.ConcretelyUsedID(id)) {
+		return true
+	}
+	return refs.Animates(n, func(name string) bool {
+		switch name {
+		case "", "x", "y", "width", "height", "rx", "ry", "x1", "y1", "x2", "y2", "points":
+			return true
+		}
+		return false
 	})
 }
 

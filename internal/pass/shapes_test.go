@@ -74,6 +74,26 @@ func TestConvertShapesKeepsRectUnderMarkers(t *testing.T) {
 	}
 }
 
+func TestConvertShapesKeepsAnimatedGeometry(t *testing.T) {
+	cases := []struct {
+		body     string
+		converts bool
+	}{
+		{`<rect width="3" height="4"><animate attributeName="x" to="5"/></rect>`, false},
+		{`<polygon points="1 2 3 4 5 6"><animate attributeName="points" to="0 0 1 1 2 0"/></polygon>`, false},
+		{`<line x2="5"><set to="5"/></line>`, false},
+		{`<rect id="r" width="3" height="4"/><animate href="#r" attributeName="width" to="5"/>`, false},
+		{`<rect width="3" height="4"><animate attributeName="fill" to="red"/></rect>`, true},
+		{`<rect width="3" height="4"/><circle r="1"><animate attributeName="r" to="5"/></circle>`, true},
+	}
+	for _, c := range cases {
+		in := `<svg>` + c.body + `</svg>`
+		if got := runShapes(t, in); (got != in) != c.converts {
+			t.Errorf("%s: converted=%v, want %v: %s", in, got != in, c.converts, got)
+		}
+	}
+}
+
 func TestConvertShapesUnderStylesheet(t *testing.T) {
 	cases := []struct {
 		name, css, shape string
