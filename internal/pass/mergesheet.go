@@ -16,6 +16,9 @@ type mergeSheet struct {
 	// strokes, markers or filters, each under one of its simple selectors
 	// (see strokeKey), so that testing an element costs a few lookups.
 	strokes map[string]bool
+
+	// plain is set when those rules set nothing but plainStroke properties.
+	plain bool
 }
 
 type sheetRule struct {
@@ -321,10 +324,17 @@ func (s *mergeSheet) indexStrokes() {
 	if s.strokes != nil {
 		return
 	}
-	s.strokes = map[string]bool{}
+	s.strokes, s.plain = map[string]bool{}, true
 	for i := range s.rules {
 		r := &s.rules[i]
-		if !slices.ContainsFunc(r.decls, func(d decl) bool { return !leavesOutline(d) }) {
+		paints := false
+		for _, d := range r.decls {
+			if !leavesOutline(d) {
+				paints = true
+				s.plain = s.plain && plainStroke[strings.ToLower(d.prop)]
+			}
+		}
+		if !paints {
 			continue
 		}
 		for j := range r.subjects {
@@ -382,6 +392,13 @@ func (s *mergeSheet) strokesReach(n *dom.Node) bool {
 		}
 	}
 	return false
+}
+
+// plainStroke lists the stroke properties under which a run of collinear
+// segments paints like the segment that replaces it.
+var plainStroke = map[string]bool{
+	"stroke": true, "stroke-width": true, "stroke-opacity": true,
+	"stroke-linecap": true, "stroke-linejoin": true, "stroke-miterlimit": true,
 }
 
 // leavesOutline lists the declarations that change nothing in how a path's

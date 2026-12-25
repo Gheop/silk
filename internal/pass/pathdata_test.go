@@ -383,3 +383,25 @@ func TestStrokeKnownPerElement(t *testing.T) {
 		t.Error("page CSS: stroke taken as known")
 	}
 }
+
+func TestCollinearUnderPlainStrokeRules(t *testing.T) {
+	cases := []struct {
+		css, extra string
+		folds      bool
+	}{
+		{`path{stroke:red;stroke-width:2}`, ``, true},
+		{`path{stroke:red;stroke-dasharray:2}`, ``, false},
+		{`path{stroke:red}.m{marker-mid:url(#m)}`, ``, false},
+		{`path{stroke:red}.f{filter:url(#m)}`, ``, false},
+		{`path{stroke:red}`, `<use href="#p"/>`, false},
+		{`path:hover{stroke:red}`, ``, false},
+	}
+	for _, c := range cases {
+		doc := parse(t, `<svg><style>`+c.css+`</style><path id="p" d="M0 0L5 5L10 10"/>`+c.extra+`</svg>`)
+		OptimizePaths(doc, Analyze(doc), 3, NewPathCache())
+		got := string(dom.Serialize(doc))
+		if folds := !strings.Contains(got, "5 5"); folds != c.folds {
+			t.Errorf("%s%s: folded=%v, want %v: %s", c.css, c.extra, folds, c.folds, got)
+		}
+	}
+}

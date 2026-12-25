@@ -150,6 +150,21 @@ func (r *Refs) sheetStrokes(n *dom.Node) bool {
 	return sheet.strokesReach(n)
 }
 
+// sheetPlainStrokes reports whether the document's stylesheets are readable
+// and, of what decides how an outline is painted, set only stroke paint,
+// width, caps and joins, on any element at all.
+func (r *Refs) sheetPlainStrokes() bool {
+	if !r.HasStylesheet {
+		return false
+	}
+	sheet := r.stylesheet()
+	if sheet == nil {
+		return false
+	}
+	sheet.indexStrokes()
+	return sheet.plain
+}
+
 // MarkerFree reports that no marker can paint anywhere: no <marker>
 // element, no marker property, and nothing that could add one (a
 // stylesheet, page CSS or an animation).

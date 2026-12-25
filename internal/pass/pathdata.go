@@ -244,8 +244,11 @@ func pathOptions(refs *Refs, n *dom.Node, prec int) pathMode {
 		mode.noops = known && noopSafeElement(n)
 		// Markers on this path were ruled out above. A <use> can re-render
 		// it under inherited markers; with no marker anywhere, folding
-		// collinear runs stays safe.
-		mode.collinear = known || refs.MarkerFree()
+		// collinear runs stays safe. So it does under a stylesheet that
+		// strokes the path but sets neither markers nor dashes: the
+		// folded line strokes the same.
+		mode.collinear = known || refs.MarkerFree() ||
+			!refs.HasAnimation && !refs.DrawnElsewhere(n) && refs.sheetPlainStrokes()
 	}
 	return mode
 }
