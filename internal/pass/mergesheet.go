@@ -29,6 +29,7 @@ type sheetRule struct {
 // compound is a selector's subject: an optional element name, id and
 // classes. Anything richer makes the sheet unreadable.
 type compound struct {
+	before  string // the selector text leading to the subject
 	typ     string // "" or "*" for any element
 	id      string
 	classes []string
@@ -193,13 +194,15 @@ func parseRule(prelude, body string) (sheetRule, bool) {
 	var r sheetRule
 	for _, sel := range strings.Split(prelude, ",") {
 		sel = strings.TrimSpace(sel)
+		before := ""
 		if k := strings.LastIndexAny(sel, " \t\r\n\f>"); k >= 0 {
-			sel = sel[k+1:]
+			before, sel = sel[:k+1], sel[k+1:]
 		}
 		c, ok := parseCompound(sel)
 		if !ok {
 			return sheetRule{}, false
 		}
+		c.before = before
 		r.subjects = append(r.subjects, c)
 	}
 	decls, ok := parseDecls(body)
@@ -442,4 +445,60 @@ func leavesOutline(d decl) bool {
 	}
 	return strings.HasPrefix(prop, "font") || strings.HasPrefix(prop, "text-") ||
 		strings.HasPrefix(prop, "-inkscape-")
+}
+
+// readsAsPath reports whether every rule treats n the same once it is
+// renamed to path: a selector that may match it by its present type, or
+// would by the new one, has a twin in the same rule for the other type
+// ("line, rect, path {...}"). Properties that some renderers read as
+// geometry on one of the two elements must not reach it. anyClass counts
+// every id and class as matching, for a page that may switch them.
+func (s *mergeSheet) readsAsPath(n *dom.Node, anyClass bool) bool {
+	name := localName(n.Name)
+	for i := range s.rules {
+		r := &s.rules[i]
+		for j := range r.subjects {
+			c := &r.subjects[j]
+			other := ""
+			switch c.typ {
+			case name:
+				other = "path"
+			case "path":
+				other = name
+			default:
+				continue
+			}
+			open := *c
+			open.typ = ""
+			if (anyClass || open.mayMatch(n)) && !slices.ContainsFunc(r.subjects, func(t compound) bool {
+				return t.typ == other && t.before == c.before && t.id == c.id && slices.Equal(t.classes, c.classes)
+			}) {
+				return false
+			}
+		}
+		if r.reaches(n) && slices.ContainsFunc(r.decls, shapeGeometry) {
+			return false
+		}
+	}
+	return true
+}
+
+// shapeGeometry lists the CSS properties that set the geometry of a rect or
+// of a path.
+func shapeGeometry(d decl) bool {
+	switch strings.ToLower(d.prop) {
+	case "x", "y", "width", "height", "rx", "ry", "d", "all":
+		return true
+	}
+	return false
+}
+
+// setsMarkers reports whether some rule sets a marker property.
+func (s *mergeSheet) setsMarkers() bool {
+	return slices.ContainsFunc(s.rules, func(r sheetRule) bool {
+		return slices.ContainsFunc(r.decls, func(d decl) bool {
+			p := strings.ToLower(d.prop)
+			return strings.HasPrefix(p, "marker") || p == "all"
+		})
+	})
 }

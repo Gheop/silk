@@ -11,21 +11,40 @@ import (
 // ConvertShapes rewrites line, sharp-cornered rect, polyline and polygon
 // elements as equivalent paths: the d encoding is shorter than the attribute
 // form, and identical adjacent shapes then merge like any other paths. A
-// stylesheet or script can address elements by type name, so either disables
-// the pass; geometry with units or percentages stays as authored.
+// script can address elements by type name and disables the pass; so does a
+// stylesheet, unless its rules read the same whatever the element is called.
+// Geometry with units or percentages stays as authored.
 func ConvertShapes(doc *dom.Node, refs *Refs) {
-	if refs.Dynamic() {
+	if refs.HasScript {
 		return
+	}
+	var sheet *mergeSheet
+	rects := true
+	if refs.HasStylesheet {
+		if sheet = refs.stylesheet(); sheet == nil {
+			return
+		}
+		// A rect draws no markers, the path it becomes would.
+		rects = !sheet.setsMarkers()
 	}
 	doc.Walk(func(n *dom.Node) bool {
 		if n.Kind != dom.KindElement {
 			return true
 		}
-		switch localName(n.Name) {
+		name := localName(n.Name)
+		switch name {
+		case "line", "rect", "polyline", "polygon":
+			if sheet != nil && !sheet.readsAsPath(n, refs.PageCSS) {
+				return true
+			}
+		}
+		switch name {
 		case "line":
 			convertLine(n)
 		case "rect":
-			convertRect(n, refs)
+			if rects {
+				convertRect(n, refs)
+			}
 		case "polyline":
 			convertPoly(n, false)
 		case "polygon":
