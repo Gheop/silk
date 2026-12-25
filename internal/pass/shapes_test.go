@@ -25,6 +25,9 @@ func TestConvertShapes(t *testing.T) {
 			`<svg><path d="M1 2h30v40h-30z"/></svg>`},
 		{`<svg><polygon points="1,2 3,4 5 6"/></svg>`,
 			`<svg><path d="M1 2 3 4 5 6z"/></svg>`},
+		// A sign or a second dot separates coordinates too.
+		{`<svg><polygon points="10-5-3.5.5 7-8"/></svg>`,
+			`<svg><path d="M10-5-3.5 .5 7-8z"/></svg>`},
 		{`<svg><polyline points="1 2 3 4"/></svg>`,
 			`<svg><path d="M1 2 3 4"/></svg>`},
 		// Children move along with the renamed element.

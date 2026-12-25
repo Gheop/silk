@@ -300,7 +300,7 @@ func roundAttr(n *dom.Node, name string, prec int) {
 // it reads the compact form.
 func minifyPoints(v string, prec int) (string, bool) {
 	var buf [4]float64 // a short list stays on the stack
-	vals, ok := appendNumbers(buf[:0], v)
+	vals, ok := parsePoints(buf[:0], v)
 	if !ok {
 		return "", false
 	}
@@ -343,6 +343,15 @@ func appendNumbers(dst []float64, s string) ([]float64, bool) {
 		dst = append(dst, x)
 	}
 	return dst, true
+}
+
+// parsePoints appends the numbers of a points list to dst, also when signs
+// alone separate them ("10-5").
+func parsePoints(dst []float64, v string) ([]float64, bool) {
+	if vals, ok := appendNumbers(dst, v); ok {
+		return vals, true
+	}
+	return path.ParseNumbers(v)
 }
 
 func isListSep(r rune) bool {

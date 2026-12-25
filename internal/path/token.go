@@ -131,6 +131,28 @@ func Parse(d []byte) ([]Cmd, error) {
 	return out, nil
 }
 
+// ParseNumbers reads a coordinate list (a points attribute) under the path
+// grammar, where a sign or a second dot starts the next number: exporters
+// write "10-5" for the pair 10, -5. ok is false on anything else.
+func ParseNumbers(v string) (vals []float64, ok bool) {
+	s := scanner{d: []byte(v)}
+	s.skipWsp()
+	for !s.eof() {
+		if len(vals) > 0 && !isNumStart(s.peek()) {
+			return nil, false
+		}
+		x, err := s.number()
+		if err != nil {
+			return nil, false
+		}
+		vals = append(vals, x)
+		if s.commaWspOpt() && s.eof() {
+			return nil, false // trailing comma
+		}
+	}
+	return vals, true
+}
+
 type scanner struct {
 	d   []byte
 	pos int

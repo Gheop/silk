@@ -1,6 +1,9 @@
 package path
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func cmds(list ...Cmd) []Cmd { return list }
 func c(op byte, args ...float64) Cmd {
@@ -130,5 +133,28 @@ func TestParseRejectsHugeMagnitudes(t *testing.T) {
 	}
 	if _, err := Parse([]byte("M0 0L1e15 -1e15")); err != nil {
 		t.Errorf("Parse rejected a value at the bound: %v", err)
+	}
+}
+
+func TestParseNumbers(t *testing.T) {
+	cases := []struct {
+		in   string
+		want []float64
+		ok   bool
+	}{
+		{"", nil, true},
+		{" 1,2 3 , 4 ", []float64{1, 2, 3, 4}, true},
+		{"572.706-43.757 5e-1-2", []float64{572.706, -43.757, .5, -2}, true},
+		{"1.5.5-.25", []float64{1.5, .5, -.25}, true},
+		{"1,2,", nil, false},
+		{"1,,2", nil, false},
+		{"1 2px", nil, false},
+		{"10%", nil, false},
+	}
+	for _, c := range cases {
+		got, ok := ParseNumbers(c.in)
+		if ok != c.ok || ok && !slices.Equal(got, c.want) {
+			t.Errorf("ParseNumbers(%q) = %v, %v; want %v, %v", c.in, got, ok, c.want, c.ok)
+		}
 	}
 }

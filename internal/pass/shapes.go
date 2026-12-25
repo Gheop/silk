@@ -108,15 +108,8 @@ func convertPoly(n *dom.Node, closed bool) {
 	if !ok {
 		return
 	}
-	var vals []float64
-	for _, f := range strings.FieldsFunc(v, isListSep) {
-		x, err := strconv.ParseFloat(f, 64)
-		if err != nil {
-			return
-		}
-		vals = append(vals, x)
-	}
-	if len(vals) < 4 || len(vals)%2 != 0 {
+	vals, ok := parsePoints(nil, v)
+	if !ok || len(vals) < 4 || len(vals)%2 != 0 {
 		return
 	}
 	d := path.AppendNumberList([]byte("M"), vals, -1)
