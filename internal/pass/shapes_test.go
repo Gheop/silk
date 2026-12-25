@@ -108,11 +108,8 @@ func TestConvertShapesUnderStylesheet(t *testing.T) {
 		{"twins in other contexts", `.b polygon,.c path{fill:red}`, `<polygon points="1 2 3 4 5 6"/>`, false},
 		{"twins of other classes", `polygon.a,path.b{fill:red}`, `<polygon class="a" points="1 2 3 4 5 6"/>`, false},
 		{"position selector", `.a:nth-of-type(2){fill:red}`, `<polygon class="a" points="1 2 3 4 5 6"/>`, false},
-		{"rect", `.a{fill:red}`, `<rect class="a" width="3" height="4"/>`, true},
-		{"rect rounded by a rule", `.a{rx:3px}`, `<rect class="a" width="3" height="4"/>`, false},
-		{"rect sized by a rule", `rect,path{width:9px}`, `<rect width="3" height="4"/>`, false},
-		{"rect under marker rules", `g{marker-start:url(#m)}`, `<rect width="3" height="4"/>`, false},
-		{"rule drawing paths", `.a{d:path("M0 0h9")}`, `<rect class="a" width="3" height="4"/>`, false},
+		{"rule drawing paths", `.a{d:path("M0 0h9")}`, `<polygon class="a" points="1 2 3 4 5 6"/>`, false},
+		{"rect", `.a{fill:red}`, `<rect class="a" width="3" height="4"/>`, false},
 	}
 	for _, c := range cases {
 		in := `<svg><style>` + c.css + `</style>` + c.shape + `</svg>`
@@ -120,7 +117,7 @@ func TestConvertShapesUnderStylesheet(t *testing.T) {
 			t.Errorf("%s: converted=%v, want %v: %s", c.name, got != in, c.converts, got)
 		}
 	}
-	in := `<svg><style>.a{fill:red}</style><script/><rect width="3" height="4"/></svg>`
+	in := `<svg><style>.a{fill:red}</style><script/><polygon points="1 2 3 4 5 6"/></svg>`
 	if got := runShapes(t, in); got != in {
 		t.Errorf("converted under a script: %s", got)
 	}

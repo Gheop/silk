@@ -492,13 +492,3 @@ func shapeGeometry(d decl) bool {
 	}
 	return false
 }
-
-// setsMarkers reports whether some rule sets a marker property.
-func (s *mergeSheet) setsMarkers() bool {
-	return slices.ContainsFunc(s.rules, func(r sheetRule) bool {
-		return slices.ContainsFunc(r.decls, func(d decl) bool {
-			p := strings.ToLower(d.prop)
-			return strings.HasPrefix(p, "marker") || p == "all"
-		})
-	})
-}

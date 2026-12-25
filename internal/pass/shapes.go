@@ -20,13 +20,10 @@ func ConvertShapes(doc *dom.Node, refs *Refs) {
 		return
 	}
 	var sheet *mergeSheet
-	rects := true
 	if refs.HasStylesheet {
 		if sheet = refs.stylesheet(); sheet == nil {
 			return
 		}
-		// A rect draws no markers, the path it becomes would.
-		rects = !sheet.setsMarkers()
 	}
 	doc.Walk(func(n *dom.Node) bool {
 		if n.Kind != dom.KindElement {
@@ -43,7 +40,10 @@ func ConvertShapes(doc *dom.Node, refs *Refs) {
 		case "line":
 			convertLine(n)
 		case "rect":
-			if rects {
+			// Chrome antialiases a rect's fractional edges its own way: up
+			// to 72/255 off the same path. Under a stylesheet, where the
+			// path rarely merges with a neighbour, that would buy under 0.01 %.
+			if sheet == nil {
 				convertRect(n, refs)
 			}
 		case "polyline":
