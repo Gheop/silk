@@ -755,7 +755,7 @@ func isDroppableDefault(n *dom.Node, refs *Refs, prop, val string) bool {
 	}
 	// The default was possibly masking an inherited value, now or once an
 	// animation sets one on an ancestor.
-	if refs.HasStylesheet || refs.HasUse || refs.HasAnimation {
+	if refs.HasStylesheet || refs.HasAnimation || refs.DrawnElsewhere(n) {
 		return false
 	}
 	// The font shorthand sets every font-* longhand.

@@ -107,6 +107,39 @@ func TestDropDefaultsBlockedByUse(t *testing.T) {
 	}
 }
 
+func TestDropDefaultsOutsideUsedSubtrees(t *testing.T) {
+	// Only a referenced element, or one inside it, inherits from a <use>.
+	const p = `<path fill-opacity="1" d="M0 0"/>`
+	const bare = `<path d="M0 0"/>`
+	cases := []struct {
+		name, body string
+		kept       bool
+	}{
+		{"elsewhere", `<g fill-opacity=".5"><use href="#q"/></g><path id="q" d="M1 1"/>`, false},
+		{"unreferenced id", `<use href="#q"/><g id="r">P</g>`, false},
+		{"inside the target", `<use href="#q"/><g id="q">P</g>`, true},
+		{"nested target", `<use xlink:href=" #q"/><symbol id="q"><g>P</g></symbol>`, true},
+		{"percent-encoded target", `<use href="#caf%C3%A9"/><g id="café">P</g>`, true},
+		{"undecodable target", `<use href="#&q;"/><g id="q">P</g>`, true},
+		{"undecodable id", `<use href="#q"/><g id="&q;">P</g>`, true},
+		{"the use element", `<use href="#q"/>`, false},
+	}
+	for _, c := range cases {
+		body := c.body
+		if !strings.Contains(body, "P") {
+			body += "P"
+		}
+		in := `<svg>` + strings.Replace(body, "P", p, 1) + `</svg>`
+		want := in
+		if !c.kept {
+			want = `<svg>` + strings.Replace(body, "P", bare, 1) + `</svg>`
+		}
+		if got := runPresentation(t, in, 3); got != want {
+			t.Errorf("%s\n got: %s\nwant: %s", c.name, got, want)
+		}
+	}
+}
+
 func TestShortenColors(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{`<path fill="#ffcc00" d="M0 0"/>`, `<path fill="#fc0" d="M0 0"/>`},

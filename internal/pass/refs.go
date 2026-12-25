@@ -32,6 +32,10 @@ type Refs struct {
 	// under different inherited properties.
 	HasUse bool
 
+	// opaqueUse is set when the target of some <use> cannot be read off its
+	// href: undecodable, or percent-encoded.
+	opaqueUse bool
+
 	// markers is set when a <marker> element exists or an element sets a
 	// marker property (attribute or style, or an unreadable style).
 	markers bool
@@ -83,6 +87,30 @@ var animationElements = map[string]bool{
 // merge or restructure elements must stand down.
 func (r *Refs) Dynamic() bool {
 	return r.HasStylesheet || r.HasScript
+}
+
+// DrawnElsewhere reports whether a <use> may draw n away from its place in
+// the tree, where it inherits other values: n or an ancestor carries a
+// referenced id. Everything else inherits from its ancestors alone, however
+// many <use> the document holds.
+func (r *Refs) DrawnElsewhere(n *dom.Node) bool {
+	if !r.HasUse {
+		return false
+	}
+	if r.opaqueUse {
+		return true
+	}
+	for e := n; e != nil && e.Kind == dom.KindElement; e = e.Parent {
+		for _, name := range [...]string{"id", "xml:id"} {
+			if !e.HasAttr(name) {
+				continue
+			}
+			if id, ok := e.AttrValue(name); !ok || r.ids[strings.TrimSpace(id)] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // MarkerFree reports that no marker can paint anywhere: no <marker>
@@ -198,6 +226,11 @@ func Analyze(doc *dom.Node) *Refs {
 			v, _ := a.Value()
 			switch a.Name {
 			case "href", "xlink:href":
+				if localName(n.Name) == "use" {
+					if _, ok := a.Value(); !ok || strings.Contains(v, "%") {
+						r.opaqueUse = true
+					}
+				}
 				// URLs resolve after whitespace trimming.
 				if v := strings.TrimSpace(v); len(v) > 1 && v[0] == '#' {
 					r.ids[v[1:]] = true
