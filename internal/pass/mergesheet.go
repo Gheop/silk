@@ -9,7 +9,14 @@ import (
 
 // mergeSheet is a document's stylesheets, read for MergePaths: the rules
 // whose subject could be some element, with their declarations.
-type mergeSheet struct{ rules []sheetRule }
+type mergeSheet struct {
+	rules []sheetRule
+
+	// strokes indexes the subjects of the rules that set something about
+	// strokes, markers or filters, each under one of its simple selectors
+	// (see strokeKey), so that testing an element costs a few lookups.
+	strokes map[string]bool
+}
 
 type sheetRule struct {
 	subjects []compound // the last compound of each selector
@@ -307,4 +314,95 @@ func inheritedHazard(d decl) bool {
 		return true
 	}
 	return strings.Contains(d.val, "url(") && (d.prop == "fill" || d.prop == "color")
+}
+
+// indexStrokes fills strokes, once.
+func (s *mergeSheet) indexStrokes() {
+	if s.strokes != nil {
+		return
+	}
+	s.strokes = map[string]bool{}
+	for i := range s.rules {
+		r := &s.rules[i]
+		if !slices.ContainsFunc(r.decls, func(d decl) bool { return !leavesOutline(d) }) {
+			continue
+		}
+		for j := range r.subjects {
+			s.strokes[strokeKey(&r.subjects[j])] = true
+		}
+	}
+}
+
+// strokeKey is one simple selector the compound requires, the most
+// selective it has: whatever the compound matches, the key matches too.
+func strokeKey(c *compound) string {
+	switch {
+	case len(c.classes) > 0:
+		return "." + c.classes[0]
+	case c.id != "":
+		return "#" + c.id
+	case c.typ != "":
+		return c.typ
+	}
+	return "*"
+}
+
+// strokesReach reports whether an indexed rule may match n or an ancestor.
+func (s *mergeSheet) strokesReach(n *dom.Node) bool {
+	if len(s.strokes) == 0 {
+		return false
+	}
+	if s.strokes["*"] {
+		return true
+	}
+	for e := n; e != nil && e.Kind == dom.KindElement; e = e.Parent {
+		if s.strokes[localName(e.Name)] {
+			return true
+		}
+		for i := range e.Attrs {
+			a := &e.Attrs[i]
+			if a.Name != "class" && a.Name != "id" {
+				continue
+			}
+			v, ok := a.Value()
+			if !ok {
+				return true
+			}
+			if a.Name == "id" {
+				if s.strokes["#"+strings.TrimSpace(v)] {
+					return true
+				}
+				continue
+			}
+			for _, class := range strings.Fields(v) {
+				if s.strokes["."+class] {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// leavesOutline lists the declarations that change nothing in how a path's
+// outline is stroked, marked or filtered. Anything not listed counts as if
+// it did.
+func leavesOutline(d decl) bool {
+	prop := strings.ToLower(d.prop)
+	switch prop {
+	case "fill", "fill-opacity", "fill-rule", "opacity", "color", "display",
+		"visibility", "clip-path", "clip-rule", "mask", "overflow",
+		"enable-background", "isolation", "mix-blend-mode", "stop-color",
+		"stop-opacity", "flood-color", "flood-opacity", "letter-spacing",
+		"word-spacing", "white-space", "line-height", "writing-mode",
+		"direction", "unicode-bidi", "dominant-baseline",
+		"alignment-baseline", "baseline-shift", "kerning", "cursor",
+		"pointer-events", "shape-rendering", "image-rendering",
+		"color-interpolation", "color-rendering":
+		return true
+	case "stroke":
+		return sameOnMergedShape(d)
+	}
+	return strings.HasPrefix(prop, "font") || strings.HasPrefix(prop, "text-") ||
+		strings.HasPrefix(prop, "-inkscape-")
 }

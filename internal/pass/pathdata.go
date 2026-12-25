@@ -138,11 +138,10 @@ func (c *PathCache) store(key pathCacheKey, v pathCacheVal) {
 // Results are deterministic — each entry is a pure function of its key — so
 // only wall-clock time changes.
 func PrewarmPaths(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
-	docSafe := noopSafeDoc(doc)
 	var jobs []pathCacheKey
 	seen := map[pathCacheKey]bool{}
 	walkPathData(doc, func(n *dom.Node, d string) {
-		key := pathCacheKey{d, pathOptions(refs, n, prec, docSafe)}
+		key := pathCacheKey{d, pathOptions(refs, n, prec)}
 		if !seen[key] {
 			seen[key] = true
 			jobs = append(jobs, key)
@@ -209,7 +208,7 @@ var pathDataElements = map[string]bool{
 }
 
 // pathOptions resolves the effective options for one path element.
-func pathOptions(refs *Refs, n *dom.Node, prec int, docSafe bool) pathMode {
+func pathOptions(refs *Refs, n *dom.Node, prec int) pathMode {
 	if localName(n.Name) != "path" {
 		return pathMode{prec: prec}
 	}
@@ -239,13 +238,14 @@ func pathOptions(refs *Refs, n *dom.Node, prec int, docSafe bool) pathMode {
 		}
 		return pathMode{prec: prec}
 	}
-	mode := pathMode{prec: prec, round: docSafe && roundStrokeElement(n), thin: docSafe && thinStrokeElement(n, prec)}
+	known := strokeKnown(refs, n)
+	mode := pathMode{prec: prec, round: known && roundStrokeElement(n), thin: known && thinStrokeElement(n, prec)}
 	if !underFilter(n) {
-		mode.noops = docSafe && noopSafeElement(n)
-		// Markers on this path were ruled out above. A <use> blocks docSafe
-		// because it can re-render a path under inherited markers; with no
-		// marker anywhere, folding collinear runs stays safe.
-		mode.collinear = docSafe || refs.MarkerFree()
+		mode.noops = known && noopSafeElement(n)
+		// Markers on this path were ruled out above. A <use> can re-render
+		// it under inherited markers; with no marker anywhere, folding
+		// collinear runs stays safe.
+		mode.collinear = known || refs.MarkerFree()
 	}
 	return mode
 }
@@ -523,9 +523,8 @@ func markerSafeElement(refs *Refs, n *dom.Node) bool {
 // OptimizePaths rewrites every d attribute whose optimized encoding is
 // strictly shorter. Unparseable path data is left as found.
 func OptimizePaths(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
-	docSafe := noopSafeDoc(doc)
 	walkPathData(doc, func(n *dom.Node, d string) {
-		out, ok := cache.optimize(d, pathOptions(refs, n, prec, docSafe))
+		out, ok := cache.optimize(d, pathOptions(refs, n, prec))
 		// An empty result is only valid when the input path was itself
 		// empty of any drawing.
 		if ok && len(out) > 0 && len(out) < len(d) {
@@ -550,22 +549,12 @@ func underSwitch(n *dom.Node) bool {
 		localName(n.Parent.Name) == "switch"
 }
 
-// noopSafeDoc reports whether zero-length segments can be dropped anywhere in
-// the document. A stylesheet could set stroke or markers through selectors we
-// do not resolve, <use> can re-render a path under different inherited
-// properties, and an animation can turn a stroke on later, so any of them
-// disables removal wholesale.
-func noopSafeDoc(doc *dom.Node) bool {
-	safe := true
-	doc.Walk(func(n *dom.Node) bool {
-		name := localName(n.Name)
-		if n.Kind == dom.KindElement && (name == "style" || name == "use" || animationElements[name]) ||
-			n.Kind == dom.KindProcInst && n.Name == "xml-stylesheet" {
-			safe = false
-		}
-		return safe
-	})
-	return safe
+// strokeKnown reports whether the attributes and inline styles on n and its
+// ancestors tell all there is to know about its stroke, markers and filter:
+// no <use> draws it under other inherited values, no stylesheet rule that may
+// reach it sets one of them, and no animation turns a stroke on later.
+func strokeKnown(refs *Refs, n *dom.Node) bool {
+	return !refs.HasAnimation && !refs.DrawnElsewhere(n) && !refs.sheetStrokes(n)
 }
 
 // underFilter reports whether a filter applies to the element or any of its

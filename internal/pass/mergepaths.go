@@ -18,15 +18,13 @@ func MergePaths(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
 	if refs.HasScript {
 		return
 	}
-	m := merger{refs: refs, prec: prec, docSafe: noopSafeDoc(doc), cache: cache}
+	m := merger{refs: refs, prec: prec, cache: cache}
 	if refs.HasStylesheet {
 		// Only sheets that cannot tell the two paths apart, nor change when
 		// one goes, leave the decision to the attributes.
-		sheet, ok := readMergeSheet(doc)
-		if !ok {
+		if m.sheet = refs.stylesheet(); m.sheet == nil {
 			return
 		}
-		m.sheet = sheet
 	}
 	m.prepareHulls(doc)
 	doc.Walk(func(n *dom.Node) bool {
@@ -41,12 +39,11 @@ func MergePaths(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
 }
 
 type merger struct {
-	refs    *Refs
-	prec    int
-	docSafe bool
-	cache   *PathCache
-	sheet   *mergeSheet // nil without a stylesheet
-	joined  []pathCacheKey
+	refs   *Refs
+	prec   int
+	cache  *PathCache
+	sheet  *mergeSheet // nil without a stylesheet
+	joined []pathCacheKey
 }
 
 func (m *merger) mergeChildren(parent *dom.Node) {
@@ -179,7 +176,7 @@ func (m *merger) pair(a, b *dom.Node) (da, db string, modeA, modeB pathMode, inf
 	if !ok {
 		return
 	}
-	return da, db, pathOptions(m.refs, a, m.prec, m.docSafe), pathOptions(m.refs, b, m.prec, m.docSafe), inflate, true
+	return da, db, pathOptions(m.refs, a, m.prec), pathOptions(m.refs, b, m.prec), inflate, true
 }
 
 // apart reports whether b's geometry stays more than twice the stroke

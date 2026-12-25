@@ -13,6 +13,13 @@ import (
 // treat as untouchable. It over-approximates on purpose — a reference we
 // cannot fully resolve marks its target as used.
 type Refs struct {
+	doc *dom.Node
+
+	// sheet is the document's stylesheets, read on first use; nil when one
+	// is unreadable.
+	sheet     *mergeSheet
+	sheetRead bool
+
 	// IDs referenced by url(#...), href, aria attributes, or stylesheet text.
 	ids map[string]bool
 
@@ -113,6 +120,36 @@ func (r *Refs) DrawnElsewhere(n *dom.Node) bool {
 	return false
 }
 
+// stylesheet returns the rules of the document's stylesheets, or nil when
+// one cannot be read exactly. Passes ask for it after PruneStyles has run.
+func (r *Refs) stylesheet() *mergeSheet {
+	if !r.sheetRead {
+		r.sheetRead = true
+		if sheet, ok := readMergeSheet(r.doc); ok {
+			r.sheet = sheet
+		}
+	}
+	return r.sheet
+}
+
+// sheetStrokes reports whether a stylesheet may set a property of n, or one
+// n inherits, that decides how its outline is painted. A script or the page
+// can switch classes, which puts every rule within reach of every element.
+func (r *Refs) sheetStrokes(n *dom.Node) bool {
+	if !r.HasStylesheet {
+		return false
+	}
+	sheet := r.stylesheet()
+	if sheet == nil {
+		return true
+	}
+	sheet.indexStrokes()
+	if r.HasScript || r.PageCSS {
+		return len(sheet.strokes) > 0
+	}
+	return sheet.strokesReach(n)
+}
+
 // MarkerFree reports that no marker can paint anywhere: no <marker>
 // element, no marker property, and nothing that could add one (a
 // stylesheet, page CSS or an animation).
@@ -146,7 +183,7 @@ var cssAttrPattern = regexp.MustCompile(`\[\s*([-\w*]*)(\|[-\w]+)?`)
 
 // Analyze builds the reference graph for a document.
 func Analyze(doc *dom.Node) *Refs {
-	r := &Refs{ids: map[string]bool{}}
+	r := &Refs{doc: doc, ids: map[string]bool{}}
 	doc.Walk(func(n *dom.Node) bool {
 		if n.Kind == dom.KindProcInst && n.Name == "xml-stylesheet" {
 			r.HasStylesheet = true

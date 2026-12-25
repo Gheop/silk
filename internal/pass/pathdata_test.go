@@ -331,3 +331,55 @@ func TestCollinearWithoutFixedPointFallsBack(t *testing.T) {
 		t.Errorf("got %q, want the plain optimization %q", got, plain)
 	}
 }
+
+func TestStrokeKnownPerElement(t *testing.T) {
+	const p = `<path class="a" d="M0 0h1"/>`
+	known := func(refs *Refs, doc *dom.Node) (k bool) {
+		doc.Walk(func(n *dom.Node) bool {
+			if v, _ := n.AttrValue("class"); n.Name == "path" && v == "a" {
+				k = strokeKnown(refs, n)
+			}
+			return true
+		})
+		return k
+	}
+	cases := []struct {
+		name, body string
+		known      bool
+	}{
+		{"fill rule", `<style>.a{fill:red;font-family:x}</style>P`, true},
+		{"stroke none rule", `<style>.a{stroke:none}</style>P`, true},
+		{"stroke rule", `<style>.a{stroke:red}</style>P`, false},
+		{"stroke rule on another class", `<style>.b{stroke:red}</style>P`, true},
+		{"stroke rule on the type", `<style>g > path{stroke:red}</style>P`, false},
+		{"stroke rule on any", `<style>*{stroke:red}</style>P`, false},
+		{"stroke rule on an ancestor", `<style>.b{stroke:red}</style><g class="x b">P</g>`, false},
+		{"stroke rule on an ancestor id", `<style>#b{stroke-width:2}</style><g id="b">P</g>`, false},
+		{"marker rule", `<style>.a{marker-mid:url(#m)}</style>P`, false},
+		{"filter rule", `<style>.a{filter:url(#m)}</style>P`, false},
+		{"unknown property", `<style>.a{all:unset}</style>P`, false},
+		{"media rule", `<style>@media print{.a{stroke:red}}</style>P`, false},
+		{"pseudo-class", `<style>.b:hover{stroke:red}</style>P`, false},
+		{"keyframes", `<style>@keyframes k{to{stroke:red}}</style>P`, false},
+		{"import", `<style>@import url(x.css);</style>P`, false},
+		{"external sheet", `<?xml-stylesheet href="x.css"?>P`, false},
+		{"script may switch classes", `<style>.b{stroke:red}</style><script/>P`, false},
+		{"use elsewhere", `<use href="#q"/><path id="q" d="M0 0h1"/>P`, true},
+		{"used", `<use href="#q"/><g id="q">P</g>`, false},
+		{"animation", `<circle r="1"><set attributeName="r" to="2"/></circle>P`, false},
+	}
+	for _, c := range cases {
+		doc := parse(t, `<svg>`+strings.Replace(c.body, "P", p, 1)+`</svg>`)
+		if got := known(Analyze(doc), doc); got != c.known {
+			t.Errorf("%s: known=%v, want %v", c.name, got, c.known)
+		}
+	}
+
+	// A page that inlines the document can switch classes too.
+	doc := parse(t, `<svg><style>.b{stroke:red}</style>`+p+`</svg>`)
+	refs := Analyze(doc)
+	refs.PageCSS = true
+	if known(refs, doc) {
+		t.Error("page CSS: stroke taken as known")
+	}
+}

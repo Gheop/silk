@@ -23,11 +23,10 @@ func FoldTranslates(doc *dom.Node, refs *Refs, prec int, cache *PathCache) {
 	if prec < 0 || refs.Dynamic() || refs.HasAnimation {
 		return
 	}
-	docSafe := noopSafeDoc(doc)
 	var folds []fold
 	doc.Walk(func(n *dom.Node) bool {
 		if n.Kind == dom.KindElement && localName(n.Name) == "path" {
-			if f, ok := foldCandidate(n, refs, prec, docSafe); ok {
+			if f, ok := foldCandidate(n, refs, prec); ok {
 				folds = append(folds, f)
 			}
 		}
@@ -80,7 +79,7 @@ var foldAttrBlockers = [...]string{
 	"style", "clip-path", "mask", "filter", "transform-origin", "transform-box",
 }
 
-func foldCandidate(n *dom.Node, refs *Refs, prec int, docSafe bool) (fold, bool) {
+func foldCandidate(n *dom.Node, refs *Refs, prec int) (fold, bool) {
 	tv, ok := n.AttrValue("transform")
 	if !ok {
 		return fold{}, false
@@ -106,7 +105,7 @@ func foldCandidate(n *dom.Node, refs *Refs, prec int, docSafe bool) (fold, bool)
 	if err != nil || !m.finite() || m.a != 1 || m.b != 0 || m.c != 0 || m.d != 1 {
 		return fold{}, false
 	}
-	mode := pathOptions(refs, n, prec, docSafe)
+	mode := pathOptions(refs, n, prec)
 	if p := mode.prec; p < 0 || quantizeTo(m.e, p) != m.e || quantizeTo(m.f, p) != m.f {
 		// The offset must sit on the coordinate grid: then rounding a
 		// shifted coordinate equals shifting the rounded one, and the
