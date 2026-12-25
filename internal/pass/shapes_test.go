@@ -36,6 +36,8 @@ func TestConvertShapes(t *testing.T) {
 		// Rounded rects, units, zero sizes, odd point counts: untouched.
 		{`<svg><rect width="30" height="40" rx="3"/></svg>`,
 			`<svg><rect width="30" height="40" rx="3"/></svg>`},
+		{`<svg><rect style="fill:red;rx:3px" width="30" height="40"/></svg>`,
+			`<svg><rect style="fill:red;rx:3px" width="30" height="40"/></svg>`},
 		{`<svg><line x1="10%" y1="0" x2="1" y2="1"/></svg>`,
 			`<svg><line x1="10%" y1="0" x2="1" y2="1"/></svg>`},
 		{`<svg><rect width="0" height="40"/></svg>`,

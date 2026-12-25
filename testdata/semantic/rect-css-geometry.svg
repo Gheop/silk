@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" width="60" height="60">
+  <!-- Browsers round this rect from its inline style; a path would not be. -->
+  <rect style="rx:12px" x="5" y="5" width="50" height="50" fill="#06c"/>
+</svg>

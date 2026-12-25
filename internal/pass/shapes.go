@@ -1,6 +1,7 @@
 package pass
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -103,6 +104,14 @@ func convertLine(n *dom.Node) {
 func convertRect(n *dom.Node, refs *Refs) {
 	if n.HasAttr("rx") || n.HasAttr("ry") {
 		return // rounded corners need arcs; out of scope
+	}
+	if n.HasAttr("style") {
+		// Browsers read a rect's geometry from CSS too (style="rx:4px").
+		v, ok := n.AttrValue("style")
+		decls, parsed := parseDecls(v)
+		if !ok || !parsed || slices.ContainsFunc(decls, shapeGeometry) {
+			return
+		}
 	}
 	// Browsers draw markers on path, line, polyline and polygon only: a
 	// rect under a marker property would grow markers once converted.

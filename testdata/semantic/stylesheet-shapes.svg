@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 120 60" width="240" height="120">
+  <!-- Rules on element types must keep matching after shapes become paths,
+       and paths stroked by a rule or by a use must keep their joins. -->
+  <style>
+    .f{fill:#06c;font-family:'My Font'}
+    polyline{fill:none;stroke:#c00;stroke-width:3}
+    line,path{stroke:#090}
+    .j{stroke-width:6;stroke-miterlimit:9;fill:none}
+  </style>
+  <polygon class="f" points="5 5 25-3 25 25 5 25"/>
+  <polyline points="30 5 45 25 55 5"/>
+  <line x1="60" y1="5" x2="75" y2="25" stroke-width="2"/>
+  <path class="j" d="M85 25L95 5L95 5L95.01 5.01L105 25"/>
+  <g id="u"><path stroke-width="1" d="M5 40L25 40L25 40L25 55"/></g>
+  <use xlink:href="#u" x="40" stroke-width="5"/>
+</svg>
